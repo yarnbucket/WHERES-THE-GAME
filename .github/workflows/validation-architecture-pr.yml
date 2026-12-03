@@ -1,0 +1,37 @@
+name: WTG Validation Architecture PR
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/validation-architecture-pr.yml'
+      - '.github/workflows/live-validation.yml'
+      - 'scripts/validate-live.mjs'
+      - 'scripts/validate-browser.mjs'
+      - 'backend/test/rugby.test.js'
+      - 'backend/.node-version'
+      - '.node-version'
+permissions:
+  contents: read
+jobs:
+  live-api-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - run: node scripts/validate-live.mjs
+  browser-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - run: |
+          npm install --no-save playwright@1.65.1
+          npx --no-install playwright --version
+          npx --no-install playwright install --with-deps chromium
+      - run: node scripts/validate-browser.mjs
