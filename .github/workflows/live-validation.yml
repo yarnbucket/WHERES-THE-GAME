@@ -12,10 +12,17 @@ on:
       - "scripts/validate-live.mjs"
       - "scripts/validate-browser.mjs"
       - ".github/workflows/live-validation.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/live-validation.yml"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
-  group: wtg-live-validation
+  group: wtg-live-validation-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'production' }}
   cancel-in-progress: true
 
 jobs:
@@ -32,15 +39,34 @@ jobs:
           node-version-file: .node-version
 
       - name: Wait for Render and GitHub Pages deploys
+        if: github.event_name != 'pull_request'
         run: sleep 45
-
-      - name: Validate live backend and published frontend assets
-        run: node scripts/validate-live.mjs
 
       - name: Install Playwright browser
         run: |
-          npm install --no-save playwright@1.55.0
-          npx playwright install --with-deps chromium
+          npm install --no-save playwright@1.65.1
+          npx --no-install playwright --version
+          npx --no-install playwright install --with-deps chromium
+
+      - name: Verify Playwright locally without external services
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { chromium } from 'playwright';
+          const browser = await chromium.launch({ headless: true });
+          try {
+            const page = await browser.newPage({ viewport: { width: 412, height: 915 } });
+            await page.setContent('<main><h1>WTG security smoke test</h1></main>');
+            assert.equal(await page.locator('h1').textContent(), 'WTG security smoke test');
+            assert.equal(await page.evaluate(() => window.innerWidth), 412);
+            console.log('WTG PLAYWRIGHT LOCAL SMOKE PASS');
+          } finally {
+            await browser.close();
+          }
+          JS
+
+      - name: Validate live backend and published frontend assets
+        run: node scripts/validate-live.mjs
 
       - name: Validate the actual live UI on a mobile viewport
         run: node scripts/validate-browser.mjs
