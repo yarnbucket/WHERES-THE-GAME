@@ -3462,7 +3462,7 @@ function renderGame(game,conflictKeys){
   const confirmedSource=Boolean((game.broadcast||game.network||"").trim())&&!/unavailable|tbd|not assigned/i.test(`${game.broadcast||game.network||""} ${d.channel||""}`);
   const shouldAlert=notificationPrefs.enabled&&affinity.love&&(!notificationPrefs.confirmedViewingOnly||confirmedSource);
   const rivalry=shouldAlert&&affinity.hate&&notificationPrefs.rivalryAlerts;
-  const profileTags=`${affinity.love?'<span class="profile-tag love">❤️ LOVE</span>':""}${affinity.hate?'<span class="profile-tag hate">💢 HATE</span>':""}${shouldAlert?`<span class="profile-tag love">${rivalry?"⚡ RIVALRY":"🔔 ALERT"}</span>`:""}`;
+  const profileTags=`${affinity.love?'<span class="profile-tag love">❤️ LOVE</span>':""}${affinity.hate?'<span class="profile-tag hate">💢 HATE</span>':""}${rivalry?'<span class="profile-tag love">⚡ RIVALRY</span>':""}`;
   const sportLine=sportBadge(game._sportKey||selectedSport,baseSportLabel)+(game.series?` • ${escapeHtml(game.series)}`:"")+profileTags;
   const network=game.broadcast||game.network||"Broadcast information unavailable";
   const venue=game.venue||"";
