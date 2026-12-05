@@ -3095,16 +3095,27 @@ function sortByPreferences(games){
   });
 }
 
+let whatsOnSort="time";
+function sortWhatsOnGames(games,mode){
+  const start=game=>Date.parse(game.startTime||"");
+  const time=game=>Number.isFinite(start(game))?start(game):Infinity;
+  return [...games].sort((a,b)=>{
+    const sport=String(a._sportKey||"").localeCompare(String(b._sportKey||""));
+    if(mode==="sport" && sport)return sport;
+    return time(a)-time(b)||sport||String(a.id||"").localeCompare(String(b.id||""));
+  });
+}
+
 function renderWhatsOn(games){
   // 0.1H8b: What's On is TV-only.
   // Streaming-only games remain available in individual sport tabs, but are
   // intentionally excluded from the What's On dashboard.
   games=filterGamesBySearch(activeOrFutureGames(games));
-  const televised=sortByPreferences(games.filter(isTelevisedGame));
+  const televised=sortWhatsOnGames(games.filter(isTelevisedGame),whatsOnSort);
 
   const section=(title,items,emptyText)=>`
     <section class="whats-section">
-      <div class="whats-section-head"><h3>${title}</h3><span class="whats-count">${items.length}</span></div>
+      <div class="whats-section-head"><h3>${title}</h3><label>Sort <select id="whatsOnSort"><option value="time"${whatsOnSort==="time"?" selected":""}>Start time</option><option value="sport"${whatsOnSort==="sport"?" selected":""}>Sport</option></select></label><span class="whats-count">${items.length}</span></div>
       ${items.length?`<div class="games">${items.map(game=>renderGame(game,directvNationalConflictKeys(items))).join("")}</div>`:`<div class="whats-empty">${emptyText}</div>`}
     </section>`;
 
@@ -3112,6 +3123,11 @@ function renderWhatsOn(games){
     section("📺 Televised Games",televised,getGameSearchQuery()
       ? `No televised games match "${escapeHtml(gameSearchInput.value.trim())}" for this date.`
       : "No televised games found for this date.");
+  document.getElementById("whatsOnSort").addEventListener("change",event=>{
+    whatsOnSort=event.target.value;
+    renderWhatsOn(currentGames);
+    document.getElementById("whatsOnSort").focus();
+  });
   if(getGameSearchQuery()){
     scheduleTitle.textContent=`What's On • SEARCH (${televised.length})`;
   }
