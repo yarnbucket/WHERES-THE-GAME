@@ -1009,6 +1009,8 @@
 .espn-group summary{cursor:pointer;font-weight:700}
 .espn-group .espn-choice{position:static;display:block;width:100%;height:auto;text-align:left;padding:10px;margin-top:6px;border-radius:6px;font-size:1rem;color:inherit}
 .live-team-score{display:block;color:inherit;font-size:1.25rem;font-weight:900;font-variant-numeric:tabular-nums}
+.game-card .team-mark{position:relative}
+.team-mark .team-logo{position:absolute;inset:2px;width:calc(100% - 4px);height:calc(100% - 4px);padding:3px;box-sizing:border-box;object-fit:contain;border-radius:7px;background:#eef3f7;visibility:hidden}
 .game-live-badge{flex:none;padding:3px 8px;border:1px solid #70ffac;border-radius:999px;background:#07351f;color:#83ffaf;font-size:12px;font-weight:900;letter-spacing:.07em;line-height:1.2;box-shadow:0 0 7px #35df8866}
 </style>
 </head>
@@ -3399,6 +3401,14 @@ function teamMark(name){
   if(useful.length===1)return useful[0].slice(0,2).toUpperCase();
   return (useful[0][0]+useful[useful.length-1][0]).toUpperCase();
 }
+function teamBadge(game,side){
+  const initials=escapeHtml(teamMark(game[side]));
+  const sport=game._sportKey||selectedSport;
+  if(!isCollegeSport(sport) && !["nfl","nhl","mlb"].includes(sport))return initials;
+  const url=game[side+"Logo"];
+  if(typeof url!=="string" || !/^https:\/\/(?:a|a[0-9]+)\.espncdn\.com\//i.test(url))return initials;
+  return `<span aria-hidden="true">${initials}</span><img class="team-logo" src="${escapeHtml(url)}" alt="" loading="lazy" decoding="async" onload="this.previousElementSibling.hidden=true;this.style.visibility='visible'" onerror="this.previousElementSibling.hidden=false;this.remove()">`;
+}
 function teamParts(name){
   const words=String(name||"").trim().split(/\s+/).filter(Boolean);
   if(words.length<=1)return {small:"",big:name||"TBD"};
@@ -3446,12 +3456,12 @@ function renderGame(game,conflictKeys){
     const away=teamParts(game.away),home=teamParts(game.home);
     main=`<div class="matchup">
       <div class="team team-away">
-        <div class="team-mark">${teamMark(game.away)}</div>
+        <div class="team-mark">${teamBadge(game,"away")}</div>
         <div class="team-copy"><span>${teamRank(game,"away")?`<b class="team-rank">#${teamRank(game,"away")}</b>`:""}${away.small}</span><strong>${away.big}</strong>${showScore?`<b class="live-team-score">${awayScore}</b>`:""}</div>
       </div>
       <div class="at-mark">@</div>
       <div class="team team-home">
-        <div class="team-mark">${teamMark(game.home)}</div>
+        <div class="team-mark">${teamBadge(game,"home")}</div>
         <div class="team-copy"><span>${teamRank(game,"home")?`<b class="team-rank">#${teamRank(game,"home")}</b>`:""}${home.small}</span><strong>${home.big}</strong>${showScore?`<b class="live-team-score">${homeScore}</b>`:""}</div>
       </div>
     </div>`;
