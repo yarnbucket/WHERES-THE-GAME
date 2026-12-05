@@ -205,3 +205,21 @@ test("open What's On expires scheduled games, restores live games and removes fi
   }
   assert.equal(fetches,2);
 });
+
+test("ESPN+ alone never supplies ESPN 206; an explicit simulcast still does",()=>{
+  const context={NETWORK_ALIASES:[["ESPN",["ESPN"]]],DIRECTV_NETWORK_MAP:{ESPN:"206"},
+    TV_NETWORK_TOKENS:[],STREAMING_ONLY_TOKENS:["espn+","espn plus"]};
+  vm.createContext(context);
+  for(const name of ["withoutEspnPlus","normalizeNetworkKey","getDirectvFallback","gameNetworkText","hasDirectvChannel","isStreamingOnlyGame","isTelevisedGame"]){
+    vm.runInContext(functionSource(name),context);
+  }
+  for(const broadcast of ["ESPN+","ESPN Plus"]){
+    assert.equal(context.getDirectvFallback({broadcast}),null);
+    assert.equal(context.isStreamingOnlyGame({broadcast}),true);
+    assert.equal(context.isTelevisedGame({broadcast}),false);
+  }
+  for(const broadcast of ["ESPN","ESPN+, ESPN","ESPN / ESPN+"]){
+    assert.equal(context.getDirectvFallback({broadcast}).channel,"206");
+    assert.equal(context.isTelevisedGame({broadcast}),true);
+  }
+});
