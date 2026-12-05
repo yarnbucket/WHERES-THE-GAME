@@ -1515,8 +1515,12 @@ const NETWORK_ALIASES=[
   ["CW",["THE CW","CW","WPNT","WPCW"]]
 ];
 
+function withoutEspnPlus(network){
+  return network.replace(/\bespn\s*(?:\+|plus\b)/gi," ");
+}
+
 function normalizeNetworkKey(raw){
-  const s=String(raw||"").toUpperCase().replace(/\s+/g," ").trim();
+  const s=withoutEspnPlus(String(raw||"")).toUpperCase().replace(/\s+/g," ").trim();
   for(const [key,tokens] of NETWORK_ALIASES){
     if(tokens.some(t=>s.includes(t)))return key;
   }
@@ -1709,8 +1713,7 @@ function isNationalLinearTvGame(game){
   if(!network)return false;
 
   // ESPN+ must not satisfy the plain ESPN token by itself.
-  const cleaned=network
-    .replace(/espn\+/g,"")
+  const cleaned=withoutEspnPlus(network)
     .replace(/apple tv\+?/g,"")
     .replace(/amazon prime video|prime video|amazon prime/g,"")
     .replace(/netflix|peacock|paramount\+|disney\+|hulu|nfl\+|mlb\.tv|mlb tv|nba league pass|nhl\.tv|nhl tv|dazn|hbo max/g,"");
@@ -2346,7 +2349,7 @@ function isStreamingOnlyGame(game){
   const network=gameNetworkText(game);
   if(!network)return false;
   const hasTv=TV_NETWORK_TOKENS.some(token=>network.includes(token));
-  const hasEspnTv=/\bespn\b/.test(network)&&!network.includes("espn+");
+  const hasEspnTv=/\bespn\b/.test(withoutEspnPlus(network));
   if(hasTv||hasEspnTv)return false;
   return STREAMING_ONLY_TOKENS.some(token=>network.includes(token));
 }
@@ -2356,7 +2359,7 @@ function isTelevisedGame(game){
   const network=gameNetworkText(game);
   if(!network)return false;
   const hasTv=TV_NETWORK_TOKENS.some(token=>network.includes(token));
-  const hasEspnTv=/\bespn\b/.test(network)&&!network.includes("espn+");
+  const hasEspnTv=/\bespn\b/.test(withoutEspnPlus(network));
   return hasTv||hasEspnTv;
 }
 
