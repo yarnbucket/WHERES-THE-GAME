@@ -1141,6 +1141,7 @@
         <button type="button" data-provider="streaming">Streaming Only</button>
       </div>
       <p class="provider-note" id="providerNote"></p>
+      <a id="directvPittsburghGuide" href="https://www.tvtv.us/pa/pittsburgh/15220/luUSA-DITV508-X" target="_blank" rel="noopener noreferrer" hidden>DIRECTV Pittsburgh TV Guide (15220)</a>
     </div>
 
     <div class="settings-divider"></div>
@@ -1842,6 +1843,7 @@ function applyViewingMode(mode){
 }
 
 function renderProviderSettings(){
+  document.getElementById("directvPittsburghGuide").hidden=selectedProvider!=="directv";
   if(!providerOptions)return;
   providerOptions.querySelectorAll("[data-provider]").forEach(btn=>{
     btn.classList.toggle("active",btn.dataset.provider===selectedProvider);
