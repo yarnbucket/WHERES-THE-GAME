@@ -118,6 +118,8 @@ async function fetchUflGames(date) {
       leagueLabel: "UFL",
       source: "espn-scoreboard",
       name: event?.name ?? null,
+      awayScore: away?.score ?? null,
+      homeScore: home?.score ?? null,
       away: away?.team?.displayName ?? "Away",
       home: home?.team?.displayName ?? "Home",
       awayTeamId: away?.team?.id != null ? String(away.team.id) : null,
