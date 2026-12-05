@@ -1008,6 +1008,8 @@
 .espn-group{padding:12px;border:1px solid #36546c;border-radius:12px;background:#102638;color:white}
 .espn-group summary{cursor:pointer;font-weight:700}
 .espn-group .espn-choice{position:static;display:block;width:100%;height:auto;text-align:left;padding:10px;margin-top:6px;border-radius:6px;font-size:1rem;color:inherit}
+.live-team-score{display:block;color:inherit;font-size:1.25rem;font-weight:900;font-variant-numeric:tabular-nums}
+.game-live-badge{flex:none;padding:3px 8px;border:1px solid #70ffac;border-radius:999px;background:#07351f;color:#83ffaf;font-size:12px;font-weight:900;letter-spacing:.07em;line-height:1.2;box-shadow:0 0 7px #35df8866}
 </style>
 </head>
 <body>
@@ -3417,10 +3419,17 @@ function lovedTeamCardPalette(game){
   if(!primary||!secondary)return null;
   return {primary,secondary,text:readableTextColor(primary),markText:readableTextColor(secondary)};
 }
+function liveScore(value){
+  const score=value?.displayValue??value?.value??value;
+  return /^(?:\d+(?:\.\d+)?)$/.test(String(score??"").trim())?String(score).trim():"";
+}
 function renderGame(game,conflictKeys){
   const d=getViewingSourceDisplay(game,conflictKeys),favorite=isFavorite(game),gameKey=encodeURIComponent(gameIdentityKey(game));
   const affinity=profileAffinity(game),notificationPrefs=getActiveProfile().notifications||{};
   const teamPalette=lovedTeamCardPalette(game);
+  const live=!isCompletedGame(game)&&isLiveGame(game);
+  const awayScore=live?liveScore(game.awayScore):"",homeScore=live?liveScore(game.homeScore):"";
+  const showScore=awayScore!==""&&homeScore!=="";
   const hasTeams=game.away&&game.home;
   const baseSportLabel=sportLabels[game?._sportKey]||game.sport||sportLabels[selectedSport]||"Sports";
   const confirmedSource=Boolean((game.broadcast||game.network||"").trim())&&!/unavailable|tbd|not assigned/i.test(`${game.broadcast||game.network||""} ${d.channel||""}`);
@@ -3438,12 +3447,12 @@ function renderGame(game,conflictKeys){
     main=`<div class="matchup">
       <div class="team team-away">
         <div class="team-mark">${teamMark(game.away)}</div>
-        <div class="team-copy"><span>${teamRank(game,"away")?`<b class="team-rank">#${teamRank(game,"away")}</b>`:""}${away.small}</span><strong>${away.big}</strong></div>
+        <div class="team-copy"><span>${teamRank(game,"away")?`<b class="team-rank">#${teamRank(game,"away")}</b>`:""}${away.small}</span><strong>${away.big}</strong>${showScore?`<b class="live-team-score">${awayScore}</b>`:""}</div>
       </div>
       <div class="at-mark">@</div>
       <div class="team team-home">
         <div class="team-mark">${teamMark(game.home)}</div>
-        <div class="team-copy"><span>${teamRank(game,"home")?`<b class="team-rank">#${teamRank(game,"home")}</b>`:""}${home.small}</span><strong>${home.big}</strong></div>
+        <div class="team-copy"><span>${teamRank(game,"home")?`<b class="team-rank">#${teamRank(game,"home")}</b>`:""}${home.small}</span><strong>${home.big}</strong>${showScore?`<b class="live-team-score">${homeScore}</b>`:""}</div>
       </div>
     </div>`;
   }else{
@@ -3455,6 +3464,7 @@ function renderGame(game,conflictKeys){
     <div class="card-main">
       <div class="card-top">
         <span class="game-sport">${sportLine}</span>
+        ${live?'<span class="game-live-badge">LIVE</span>':""}
         <button class="favorite ${favorite?"active":""}" data-game-key="${gameKey}" aria-label="Favorite">${favorite?"★":"☆"}</button>
       </div>
       ${main}
