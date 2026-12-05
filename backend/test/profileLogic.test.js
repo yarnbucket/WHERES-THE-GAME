@@ -133,7 +133,7 @@ test("at 2 PM What's On counts exactly the televised games it displays",()=>{
     getGameSearchQuery:()=>"",document:{getElementById:()=>({addEventListener(){}})},
     updateDateMeta(){}};
   vm.createContext(context);
-  for(const name of ["statusText","isFinalGame","isLiveGame","remainingGames","remainingGameCount","sortWhatsOnGames","renderWhatsOn"]){
+  for(const name of ["statusText","isCompletedGame","isLiveGame","remainingGames","remainingGameCount","sortWhatsOnGames","renderWhatsOn"]){
     vm.runInContext(functionSource(name),context);
   }
   const game=(id,hour,status,tv=true)=>({id,startTime:`2026-12-05T${hour}:00:00-05:00`,status,tv});
@@ -144,5 +144,23 @@ test("at 2 PM What's On counts exactly the televised games it displays",()=>{
     context.renderWhatsOn(games);
     assert.deepEqual([...gamesList.innerHTML.matchAll(/<article>(.*?)<\/article>/g)].map(match=>match[1]),["live","future"]);
     assert.equal(context.remainingGameCount(),2);
+  }
+});
+
+test("completion filters use feed values for structured game statuses",()=>{
+  const context={getCurrentServerTime:()=>new Date("2026-12-05T14:00:00-05:00")};
+  vm.createContext(context);
+  for(const name of ["statusText","isCompletedGame","isLiveGame","remainingGames","activeOrFutureGames"]){
+    vm.runInContext(functionSource(name),context);
+  }
+  const games=[
+    {id:"scheduled",startTime:"2026-12-05T15:00:00-05:00",status:{type:{state:"pre",completed:false}}},
+    {id:"live",startTime:"2026-12-05T12:00:00-05:00",status:{type:{state:"in",completed:false}}},
+    {id:"done",status:{type:{completed:true}}},
+    {id:"final",status:"Final/OT"},
+    {id:"post",status:{type:{state:"post"}}}
+  ];
+  for(const filter of [context.remainingGames,context.activeOrFutureGames]){
+    assert.deepEqual(filter(games).map(game=>game.id),["scheduled","live"]);
   }
 });
