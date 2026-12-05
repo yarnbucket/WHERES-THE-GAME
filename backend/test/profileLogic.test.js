@@ -242,3 +242,14 @@ test("ESPN+ alone never supplies ESPN 206; an explicit simulcast still does",()=
     assert.equal(context.isTelevisedGame({broadcast}),true);
   }
 });
+
+test("live score display preserves zeros and omits missing scores",()=>{
+  const context=vm.createContext({});
+  vm.runInContext(functionSource("liveScore"),context);
+  for(const [input,expected] of [[0,"0"],["21","21"],[{displayValue:"7"},"7"],[{value:0},"0"],[null,""],["",""],[{},""]]){
+    assert.equal(context.liveScore(input),expected);
+  }
+  const source=functionSource("renderGame");
+  assert.match(source,/live=!isCompletedGame\(game\)&&isLiveGame\(game\)/);
+  assert.match(source,/awayScore!==""&&homeScore!==""/);
+});

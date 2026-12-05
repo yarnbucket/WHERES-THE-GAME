@@ -35,6 +35,8 @@ function normalizeEvent(event, leagueLabel) {
     id: event.id,
     sport: leagueLabel,
     name: event.name,
+    awayScore: away?.score ?? null,
+    homeScore: home?.score ?? null,
     away: away?.team?.displayName ?? null,
     home: home?.team?.displayName ?? null,
     startTime: event.date ?? null,

@@ -77,6 +77,8 @@ function normalizeEvent(event, leagueLabel) {
     sport: "Volleyball",
     league: leagueLabel,
     name: event?.name ?? competition?.name ?? null,
+    awayScore: away?.score ?? null,
+    homeScore: home?.score ?? null,
     away: away?.team?.displayName ?? away?.team?.shortDisplayName ?? "Away",
     home: home?.team?.displayName ?? home?.team?.shortDisplayName ?? "Home",
     awayTeamId: away?.team?.id != null ? String(away.team.id) : null,

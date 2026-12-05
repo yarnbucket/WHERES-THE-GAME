@@ -65,6 +65,8 @@ export function normalizeWrestlingEvent(event, feed) {
     league: feed.label,
     gender: feed.gender,
     name: event?.name ?? event?.shortName ?? competition?.name ?? null,
+    awayScore: away?.score ?? null,
+    homeScore: home?.score ?? null,
     away: competitorName(away, "Away"),
     home: competitorName(home, "Home"),
     awayTeamId: away?.team?.id != null ? String(away.team.id) : null,
