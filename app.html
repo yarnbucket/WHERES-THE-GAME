@@ -1011,6 +1011,10 @@
 .live-team-score{display:block;color:inherit;font-size:1.25rem;font-weight:900;font-variant-numeric:tabular-nums}
 .game-card .team-mark{position:relative}
 .team-mark .team-logo{position:absolute;inset:2px;width:calc(100% - 4px);height:calc(100% - 4px);padding:3px;box-sizing:border-box;object-fit:contain;border-radius:7px;background:#eef3f7;visibility:hidden}
+.sport-badge{display:inline-block;max-width:100%;box-sizing:border-box;padding:4px 7px;background:#071b31;color:#fff;border-left:4px solid #a9bfd3;border-radius:4px;font-size:clamp(14px,3.8vw,17px);font-weight:900;line-height:1.2;letter-spacing:.065em;text-transform:uppercase;overflow-wrap:anywhere}
+.sport-badge i{font-style:normal;letter-spacing:0}
+.sport-badge.accent-amber{border-color:#ffbe45}.sport-badge.accent-violet{border-color:#c191ff}.sport-badge.accent-ice{border-color:#79dcff}.sport-badge.accent-red{border-color:#ff6974}
+.game-card .game-sport{min-width:0;flex-wrap:wrap}
 .game-live-badge{flex:none;padding:3px 8px;border:1px solid #70ffac;border-radius:999px;background:#07351f;color:#83ffaf;font-size:12px;font-weight:900;letter-spacing:.07em;line-height:1.2;box-shadow:0 0 7px #35df8866}
 </style>
 </head>
@@ -3118,6 +3122,17 @@ function isEspnPlusOnly(game){
   return /\bespn\s*(?:\+|plus\b)/i.test(sources) && !withoutEspnPlus(sources).replace(/[\s,;|/&+•]+/g,"");
 }
 
+function sportBadge(key,label){
+  const group=SPORT_CATALOG.find(s=>s.id===key)?.group;
+  const families={Football:["🏈","amber"],Basketball:["🏀","violet"],Hockey:["🏒","ice"],Baseball:["⚾","red"],
+    Soccer:["⚽","ice"],Softball:["🥎","amber"],Golf:["⛳","ice"],Tennis:["🎾","amber"],Motorsports:["🏎️","red"]};
+  const other={boxing:"🥊",mma:"🥋",lacrosse:"🥍",volleyball:"🏐",collegevolleyball:"🏐",rugby:"🏉",rugbyleague:"🏉",
+    australianfootball:"🏉",cricket:"🏏",horseracing:"🏇",cycling:"🚴",track:"🏃",swimming:"🏊",gymnastics:"🤸",
+    wrestling:"🤼",prowrestling:"🤼",fieldhockey:"🏑",waterpolo:"🤽",olympics:"🏅"};
+  const [icon,accent]=families[group]||[other[key]||"🏅","silver"];
+  const name=({nhl:"NHL Hockey",mlb:"MLB Baseball",nfl:"NFL Football",nba:"NBA Basketball",wnba:"WNBA Basketball"})[key]||label;
+  return `<b class="sport-badge accent-${accent}"><i aria-hidden="true">${icon}</i> ${escapeHtml(name)}</b>`;
+}
 function renderWhatsOn(games){
   const sorted=sortWhatsOnGames(filterGamesBySearch(remainingGames(games)),whatsOnSort);
   const groups=new Map(),rows=[],cards=[];
@@ -3146,7 +3161,7 @@ function renderWhatsOn(games){
       const name=game.name||[game.away,game.home].filter(Boolean).join(" at ")||"Event";
       return `<button type="button" class="favorite espn-choice" data-game-key="${escapeHtml(encodeURIComponent(gameIdentityKey(game)))}" aria-label="Add ${escapeHtml(name)} to favorites">☆ ${escapeHtml(name)}</button>`;
     }).join("");
-    return `<details class="espn-group" data-espn-group="${escapeHtml(row.key)}"${openGroups.has(row.key)?" open":""}><summary>ESPN+ · ${escapeHtml(sportLabels[row.sport]||row.sport)} · ${formatTime(row.items[0].startTime)} · ${row.items.length} ${row.items.length===1?"game":"games"}</summary>${choices}</details>`;
+    return `<details class="espn-group" data-espn-group="${escapeHtml(row.key)}"${openGroups.has(row.key)?" open":""}><summary>ESPN+ · ${sportBadge(row.sport,sportLabels[row.sport]||row.sport)} · ${formatTime(row.items[0].startTime)} · ${row.items.length} ${row.items.length===1?"game":"games"}</summary>${choices}</details>`;
   }).join("");
   const empty=getGameSearchQuery()?`No games match "${escapeHtml(gameSearchInput.value.trim())}" for this date.`:"No games found for this date.";
   gamesList.innerHTML=`<section class="whats-section"><div class="whats-section-head"><h3>${selectedViewingMode==="standard"?"Game schedule":"Televised Games"}</h3><label>Sort <select id="whatsOnSort"><option value="time"${whatsOnSort==="time"?" selected":""}>Start time</option><option value="sport"${whatsOnSort==="sport"?" selected":""}>Sport</option></select></label><span class="whats-count">${cards.length}</span></div>${rows.length?`<div class="games">${body}</div>`:`<div class="whats-empty">${empty}</div>`}</section>`;
@@ -3446,7 +3461,7 @@ function renderGame(game,conflictKeys){
   const shouldAlert=notificationPrefs.enabled&&affinity.love&&(!notificationPrefs.confirmedViewingOnly||confirmedSource);
   const rivalry=shouldAlert&&affinity.hate&&notificationPrefs.rivalryAlerts;
   const profileTags=`${affinity.love?'<span class="profile-tag love">❤️ LOVE</span>':""}${affinity.hate?'<span class="profile-tag hate">💢 HATE</span>':""}${shouldAlert?`<span class="profile-tag love">${rivalry?"⚡ RIVALRY":"🔔 ALERT"}</span>`:""}`;
-  const sportLine=(game.series?`${baseSportLabel} • ${game.series}`:baseSportLabel)+profileTags;
+  const sportLine=sportBadge(game._sportKey||selectedSport,baseSportLabel)+(game.series?` • ${escapeHtml(game.series)}`:"")+profileTags;
   const network=game.broadcast||game.network||"Broadcast information unavailable";
   const venue=game.venue||"";
   const eventTitle=game.name||"Event";
