@@ -164,3 +164,44 @@ test("completion filters use feed values for structured game statuses",()=>{
     assert.deepEqual(filter(games).map(game=>game.id),["scheduled","live"]);
   }
 });
+
+test("open What's On expires scheduled games, restores live games and removes finals",async()=>{
+  const start=Date.parse("2026-12-05T12:00:00-05:00");
+  let now=start-1000;
+  let status="Scheduled";
+  let fetches=0;
+  let displayed=[];
+  const game={id:"noon",_sportKey:"nfl",startTime:new Date(start).toISOString(),status};
+  const context={
+    selectedSport:"whats-on",scheduleView:"today",favoritesOnly:false,document:{hidden:false},
+    navigator:{onLine:true},getCurrentServerTime:()=>new Date(now),lastWhatsOnClock:now,
+    currentGames:[game],nextWhatsOnFetch:Infinity,whatsOnLoadGeneration:0,WHATS_ON_REFRESH_MS:60000,
+    selectedDate:new Date(start),getVisibleSportIds:()=>["nfl"],SPORT_CATALOG:[{id:"nfl",live:true}],
+    toApiDate:()=>"20261205",getActiveProfile:()=>({}),filterGamesForViewingMode:games=>games,
+    fetchSportGamesForWhatsOn:async()=>{fetches++;return {sportKey:"nfl",games:[{...game,status}]};},
+    selectedViewingMode:"standard",scheduleTitle:{},hideStatus(){},
+    renderWhatsOn(games){displayed=Array.from(context.remainingGames(games),game=>game.id);}
+  };
+  vm.createContext(context);
+  for(const name of ["statusText","isLiveGame","isCompletedGame","remainingGames","tickWhatsOn","loadWhatsOn","updateWhatsOn"]){
+    const source=functionSource(name);
+    vm.runInContext((["loadWhatsOn","updateWhatsOn"].includes(name)?"async ":"")+source,context);
+  }
+  context.renderWhatsOn(context.currentGames);
+  assert.deepEqual(displayed,["noon"]);
+  now=start;
+  context.tickWhatsOn();
+  assert.deepEqual(displayed,[]);
+  for(const [label,expected] of [["In Progress",["noon"]],["Final",[]]]){
+    status=label;
+    context.nextWhatsOnFetch=0;
+    context.document.hidden=true;
+    context.tickWhatsOn();
+    context.document.hidden=false;
+    context.tickWhatsOn();
+    context.tickWhatsOn();
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual(displayed,expected);
+  }
+  assert.equal(fetches,2);
+});
