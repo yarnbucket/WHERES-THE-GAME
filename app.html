@@ -3521,7 +3521,12 @@ function googleGameSearch(game){
   window.open(`https://www.google.com/search?q=${encodeURIComponent(query)}`,"_blank","noopener,noreferrer");
 }
 
-function renderGames(games){const conflictKeys=directvNationalConflictKeys(games);gamesList.innerHTML=games.map(game=>renderGame(game,conflictKeys)).join("");updateDateMeta()}
+function renderGames(games){
+  const ordered=favoritesOnly?games:sortWhatsOnGames(games,"time");
+  const conflictKeys=directvNationalConflictKeys(ordered);
+  gamesList.innerHTML=ordered.map(game=>renderGame(game,conflictKeys)).join("");
+  updateDateMeta();
+}
 function setStatus(text,waking=false){statusBox.textContent=text;statusBox.className=waking?"status waking":"status";statusBox.style.display="block"}
 function hideStatus(){statusBox.style.display="none"}
 function setScheduleView(view){
