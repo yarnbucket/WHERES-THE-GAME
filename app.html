@@ -2102,12 +2102,11 @@ function formatCurrentEasternTime(){
 }
 
 function statusText(game){const s=game?.status;if(typeof s==="string")return s.toLowerCase();if(s&&typeof s==="object")return [s.type?.name,s.type?.state,s.type?.description,s.type?.detail,s.name,s.state,s.description,s.detail].filter(Boolean).join(" ").toLowerCase();return""}
-function isFinalGame(game){const s=statusText(game);return s.includes("final")||s.includes("completed")||s.includes("post")&&s.includes("game")||game?.status?.type?.completed===true||game?.completed===true}
 function isLiveGame(game){const s=statusText(game);return s.includes("in progress")||s.includes("inprogress")||s.includes("live")||s.includes("halftime")||s.includes("intermission")||s.includes("end of")||s.includes("quarter")||s.includes("period")||s.includes("inning")||game?.status?.type?.state==="in"}
 function remainingGames(games){
   const now=getCurrentServerTime()?.getTime()??Date.now();
   return games.filter(game=>{
-    if(isFinalGame(game)||/\b(complete|game over|full[ -]time|finished|ended)\b/i.test([statusText(game),game?.state].join(" ")))return false;
+    if(isCompletedGame(game))return false;
     if(isLiveGame(game))return true;
     const start=Date.parse(game?.startTime||"");
     return !Number.isFinite(start)||start>now;
@@ -2139,27 +2138,11 @@ function directvNationalConflictKeys(games){
 }
 
 function isCompletedGame(game){
-  const raw=[
-    game?.status,
-    game?.status?.type,
-    game?.status?.type?.name,
-    game?.status?.type?.description,
-    game?.status?.type?.detail,
-    game?.status?.name,
-    game?.status?.description,
-    game?.status?.detail,
-    game?.state
-  ].filter(v=>v!==undefined&&v!==null)
-   .map(v=>typeof v==="string"?v:JSON.stringify(v))
-   .join(" ")
-   .toLowerCase();
-
-  if(game?.status?.type?.completed===true||game?.completed===true)return true;
-
-  return [
-    "final","completed","complete","postponed-final","game over",
-    "full time","full-time","finished","ended"
-  ].some(token=>raw.includes(token));
+  const status=game?.status;
+  if([game?.completed,status?.completed,status?.type?.completed].includes(true))return true;
+  if([game?.state,status?.state,status?.type?.state].includes("post"))return true;
+  const labels=[statusText(game),game?.state,typeof status?.type==="string"?status.type:""].join(" ").replace(/_/g," ");
+  return /\b(final|completed?|game over|full[ -]time|finished|ended|post[ -]?game)\b/i.test(labels);
 }
 
 function activeOrFutureGames(games){
