@@ -3419,7 +3419,7 @@ function teamMark(name){
 function teamBadge(game,side){
   const initials=escapeHtml(teamMark(game[side]));
   const sport=game._sportKey||selectedSport;
-  if(!isCollegeSport(sport) && !["nfl","nhl","mlb"].includes(sport))return initials;
+  if(!isCollegeSport(sport) && !["nfl","nhl","mlb","nba"].includes(sport))return initials;
   const url=game[side+"Logo"];
   if(typeof url!=="string" || !/^https:\/\/(?:a|a[0-9]+)\.espncdn\.com\//i.test(url))return initials;
   return `<span aria-hidden="true">${initials}</span><img class="team-logo" src="${escapeHtml(url)}" alt="" loading="lazy" decoding="async" onload="this.previousElementSibling.hidden=true;this.style.visibility='visible'" onerror="this.previousElementSibling.hidden=false;this.remove()">`;
