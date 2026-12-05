@@ -118,3 +118,31 @@ test("WTG exposes an installable PWA shell",()=>{
   assert.ok(manifest.icons.some(icon=>icon.sizes==="512x512"));
   assert.match(serviceWorker,/wtg-shell-0\.1H9g/);
 });
+
+test("at 2 PM What's On counts exactly the televised games it displays",()=>{
+  const clock=new Date("2026-12-05T14:00:00-05:00");
+  const gamesList={innerHTML:"",querySelector(){
+    const count=this.innerHTML.match(/class="whats-count">(\d+)</);
+    return count?{textContent:count[1]}:null;
+  }};
+  const context={getCurrentServerTime:()=>clock,gamesList,
+    selectedSport:"whats-on",scheduleView:"today",favoritesOnly:false,
+    selectedViewingMode:"standard",scheduleTitle:{},whatsOnSort:"time",
+    filterGamesBySearch:games=>games,isTelevisedGame:game=>game.tv,
+    renderGame:game=>`<article>${game.id}</article>`,directvNationalConflictKeys:()=>[],
+    getGameSearchQuery:()=>"",document:{getElementById:()=>({addEventListener(){}})},
+    updateDateMeta(){}};
+  vm.createContext(context);
+  for(const name of ["statusText","isFinalGame","isLiveGame","remainingGames","remainingGameCount","sortWhatsOnGames","renderWhatsOn"]){
+    vm.runInContext(functionSource(name),context);
+  }
+  const game=(id,hour,status,tv=true)=>({id,startTime:`2026-12-05T${hour}:00:00-05:00`,status,tv});
+  const games=[game("stale",12,"Scheduled"),game("live",12,"In Progress"),game("done",12,"Final"),
+    game("future",15,"Scheduled"),game("stream",15,"Scheduled",false)];
+  for(const sort of ["time","sport"]){
+    context.whatsOnSort=sort;
+    context.renderWhatsOn(games);
+    assert.deepEqual([...gamesList.innerHTML.matchAll(/<article>(.*?)<\/article>/g)].map(match=>match[1]),["live","future"]);
+    assert.equal(context.remainingGameCount(),2);
+  }
+});
