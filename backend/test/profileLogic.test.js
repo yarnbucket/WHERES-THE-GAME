@@ -133,7 +133,7 @@ test("at 2 PM What's On counts exactly the televised games it displays",()=>{
     getGameSearchQuery:()=>"",document:{getElementById:()=>({addEventListener(){}})},
     updateDateMeta(){}};
   vm.createContext(context);
-  for(const name of ["statusText","isCompletedGame","isLiveGame","remainingGames","remainingGameCount","sortWhatsOnGames","withoutEspnPlus","isEspnPlusOnly","renderWhatsOn"]){
+  for(const name of ["statusText","isCompletedGame","isLiveGame","remainingGames","remainingGameCount","sortWhatsOnGames","withoutEspnPlus","isEspnPlusOnly","sportBadge","renderWhatsOn"]){
     vm.runInContext(functionSource(name),context);
   }
   const game=(id,hour,status,tv=true)=>({id,startTime:`2026-12-05T${hour}:00:00-05:00`,status,tv});
@@ -145,7 +145,7 @@ test("at 2 PM What's On counts exactly the televised games it displays",()=>{
     assert.deepEqual([...gamesList.innerHTML.matchAll(/<article>(.*?)<\/article>/g)].map(match=>match[1]),["live","future"]);
     assert.equal(context.remainingGameCount(),2);
   }
-  Object.assign(context,{VIEWING_MODES:{national:{label:"National"}},sportLabels:{ncaaf:"College Football"},formatTime:()=>"3 PM ET",
+  Object.assign(context,{VIEWING_MODES:{national:{label:"National"}},SPORT_CATALOG:[{id:"ncaaf",group:"Football"}],sportLabels:{ncaaf:"College Football"},formatTime:()=>"3 PM ET",
     gameIdentityKey:g=>g.id,escapeHtml:String,isFavorite:g=>g.starred,profileAffinity:g=>({love:g.love})});
   const streams=Array.from({length:15},(_,i)=>({...game("stream"+i,15,"Scheduled",false),_sportKey:"ncaaf",broadcast:"ESPN+"}));
   const abc={...game("abc",15,"Scheduled"),broadcast:"ABC, ESPN+"};
