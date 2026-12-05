@@ -250,6 +250,8 @@ function normalizeEvent(event, sportLabel, metadata = {}) {
     sport: sportLabel,
     league: metadata.league ?? null,
     name: event?.name ?? null,
+    awayScore: awayTeam?.score ?? null,
+    homeScore: homeTeam?.score ?? null,
     away: awayTeam?.team?.displayName ?? "Away",
     home: homeTeam?.team?.displayName ?? "Home",
     awayTeamId: awayTeam?.team?.id != null ? String(awayTeam.team.id) : null,
