@@ -1005,6 +1005,9 @@
   .game-search{font-size:15px;padding-top:11px;padding-bottom:11px}
 }
 
+.espn-group{padding:12px;border:1px solid #36546c;border-radius:12px;background:#102638;color:white}
+.espn-group summary{cursor:pointer;font-weight:700}
+.espn-group .espn-choice{position:static;display:block;width:100%;height:auto;text-align:left;padding:10px;margin-top:6px;border-radius:6px;font-size:1rem;color:inherit}
 </style>
 </head>
 <body>
@@ -3106,31 +3109,51 @@ function sortWhatsOnGames(games,mode){
   });
 }
 
+function isEspnPlusOnly(game){
+  const sources=[game.broadcast,game.network].filter(Boolean).join(" ");
+  return /\bespn\s*(?:\+|plus\b)/i.test(sources) && !withoutEspnPlus(sources).replace(/[\s,;|/&+•]+/g,"");
+}
+
 function renderWhatsOn(games){
-  // 0.1H8b: What's On is TV-only.
-  // Streaming-only games remain available in individual sport tabs, but are
-  // intentionally excluded from the What's On dashboard.
-  games=filterGamesBySearch(remainingGames(games));
-  const televised=sortWhatsOnGames(games.filter(isTelevisedGame),whatsOnSort);
-
-  const section=(title,items,emptyText)=>`
-    <section class="whats-section">
-      <div class="whats-section-head"><h3>${title}</h3><label>Sort <select id="whatsOnSort"><option value="time"${whatsOnSort==="time"?" selected":""}>Start time</option><option value="sport"${whatsOnSort==="sport"?" selected":""}>Sport</option></select></label><span class="whats-count">${items.length}</span></div>
-      ${items.length?`<div class="games">${items.map(game=>renderGame(game,directvNationalConflictKeys(items))).join("")}</div>`:`<div class="whats-empty">${emptyText}</div>`}
-    </section>`;
-
-  gamesList.innerHTML=
-    section("📺 Televised Games",televised,getGameSearchQuery()
-      ? `No televised games match "${escapeHtml(gameSearchInput.value.trim())}" for this date.`
-      : "No televised games found for this date.");
+  const sorted=sortWhatsOnGames(filterGamesBySearch(remainingGames(games)),whatsOnSort);
+  const groups=new Map(),rows=[],cards=[];
+  for(const game of sorted){
+    const televised=isTelevisedGame(game);
+    if(!televised && (selectedViewingMode!=="standard" || !isEspnPlusOnly(game)))continue;
+    if(televised || isFavorite(game) || profileAffinity(game).love){
+      cards.push(game);
+      rows.push({game});
+      continue;
+    }
+    const sport=game._sportKey||game.sport||"Sports";
+    const key=JSON.stringify([sport,Date.parse(game.startTime)]);
+    if(!groups.has(key)){
+      const group={key,sport,items:[]};
+      groups.set(key,group);
+      rows.push(group);
+    }
+    groups.get(key).items.push(game);
+  }
+  const openGroups=new Set(Array.from(gamesList.querySelectorAll("details[data-espn-group][open]"),el=>el.dataset.espnGroup));
+  const conflicts=directvNationalConflictKeys(cards);
+  const body=rows.map(row=>{
+    if(row.game)return renderGame(row.game,conflicts);
+    const choices=row.items.map(game=>{
+      const name=game.name||[game.away,game.home].filter(Boolean).join(" at ")||"Event";
+      return `<button type="button" class="favorite espn-choice" data-game-key="${escapeHtml(encodeURIComponent(gameIdentityKey(game)))}" aria-label="Add ${escapeHtml(name)} to favorites">☆ ${escapeHtml(name)}</button>`;
+    }).join("");
+    return `<details class="espn-group" data-espn-group="${escapeHtml(row.key)}"${openGroups.has(row.key)?" open":""}><summary>ESPN+ · ${escapeHtml(sportLabels[row.sport]||row.sport)} · ${formatTime(row.items[0].startTime)} · ${row.items.length} ${row.items.length===1?"game":"games"}</summary>${choices}</details>`;
+  }).join("");
+  const empty=getGameSearchQuery()?`No games match "${escapeHtml(gameSearchInput.value.trim())}" for this date.`:"No games found for this date.";
+  gamesList.innerHTML=`<section class="whats-section"><div class="whats-section-head"><h3>${selectedViewingMode==="standard"?"Game schedule":"Televised Games"}</h3><label>Sort <select id="whatsOnSort"><option value="time"${whatsOnSort==="time"?" selected":""}>Start time</option><option value="sport"${whatsOnSort==="sport"?" selected":""}>Sport</option></select></label><span class="whats-count">${cards.length}</span></div>${rows.length?`<div class="games">${body}</div>`:`<div class="whats-empty">${empty}</div>`}</section>`;
   document.getElementById("whatsOnSort").addEventListener("change",event=>{
     whatsOnSort=event.target.value;
     renderWhatsOn(currentGames);
     document.getElementById("whatsOnSort").focus();
   });
-  scheduleTitle.textContent=`${selectedViewingMode==="standard"?"":VIEWING_MODES[selectedViewingMode].label+" \u2022 "}What's On (${televised.length})`;
+  scheduleTitle.textContent=`${selectedViewingMode==="standard"?"":VIEWING_MODES[selectedViewingMode].label+" \u2022 "}What's On (${cards.length})`;
   if(getGameSearchQuery()){
-    scheduleTitle.textContent=`What's On • SEARCH (${televised.length})`;
+    scheduleTitle.textContent=`What's On • SEARCH (${cards.length})`;
   }
   updateDateMeta();
 }
