@@ -61,6 +61,8 @@ function normalizeEvent(event, leagueConfig) {
     league: event?.league?.name ?? leagueConfig.label,
     rugbyLeagueId: leagueConfig.id,
     name: event?.name ?? event?.shortName ?? competition?.name ?? null,
+    awayScore: away?.score ?? null,
+    homeScore: home?.score ?? null,
     away: competitorName(away, "Away"),
     home: competitorName(home, "Home"),
     awayTeamId: away?.team?.id != null ? String(away.team.id) : null,
