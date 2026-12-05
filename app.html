@@ -2104,7 +2104,21 @@ function formatCurrentEasternTime(){
 function statusText(game){const s=game?.status;if(typeof s==="string")return s.toLowerCase();if(s&&typeof s==="object")return [s.type?.name,s.type?.state,s.type?.description,s.type?.detail,s.name,s.state,s.description,s.detail].filter(Boolean).join(" ").toLowerCase();return""}
 function isFinalGame(game){const s=statusText(game);return s.includes("final")||s.includes("completed")||s.includes("post")&&s.includes("game")||game?.status?.type?.completed===true||game?.completed===true}
 function isLiveGame(game){const s=statusText(game);return s.includes("in progress")||s.includes("inprogress")||s.includes("live")||s.includes("halftime")||s.includes("intermission")||s.includes("end of")||s.includes("quarter")||s.includes("period")||s.includes("inning")||game?.status?.type?.state==="in"}
-function remainingGameCount(){const serverNow=getCurrentServerTime();const now=serverNow?serverNow.getTime():Date.now();return currentGames.filter(game=>{if(isFinalGame(game))return false;if(isLiveGame(game))return true;const start=Date.parse(game?.startTime||"");return Number.isFinite(start)?start>now:true}).length}
+function remainingGames(games){
+  const now=getCurrentServerTime()?.getTime()??Date.now();
+  return games.filter(game=>{
+    if(isFinalGame(game)||/\b(complete|game over|full[ -]time|finished|ended)\b/i.test([statusText(game),game?.state].join(" ")))return false;
+    if(isLiveGame(game))return true;
+    const start=Date.parse(game?.startTime||"");
+    return !Number.isFinite(start)||start>now;
+  });
+}
+function remainingGameCount(){
+  if(selectedSport==="whats-on" && scheduleView==="today" && !favoritesOnly){
+    return Number(gamesList.querySelector(".whats-count")?.textContent||0);
+  }
+  return remainingGames(currentGames).length;
+}
 function updateDateMeta(){currentTimeEl.textContent=formatCurrentEasternTime();remainingGamesEl.textContent=`Remaining games: ${remainingGameCount()}`;updateProfileGameCounts()}
 function easternDateKey(date=new Date()){return new Intl.DateTimeFormat("en-CA",{timeZone:EASTERN_TZ,year:"numeric",month:"2-digit",day:"2-digit"}).format(date)}
 function getFavorites(){try{const raw=JSON.parse(localStorage.getItem("wtg-live-favorites")||"[]");if(!Array.isArray(raw))return[];const today=easternDateKey();const kept=raw.filter(item=>{const savedDay=item?._wtgFavoriteDay;if(savedDay)return savedDay===today;if(item?.startTime)return easternDateKey(new Date(item.startTime))===today;return false});if(kept.length!==raw.length)saveFavorites(kept);return kept}catch{return[]}}
@@ -3110,7 +3124,7 @@ function renderWhatsOn(games){
   // 0.1H8b: What's On is TV-only.
   // Streaming-only games remain available in individual sport tabs, but are
   // intentionally excluded from the What's On dashboard.
-  games=filterGamesBySearch(activeOrFutureGames(games));
+  games=filterGamesBySearch(remainingGames(games));
   const televised=sortWhatsOnGames(games.filter(isTelevisedGame),whatsOnSort);
 
   const section=(title,items,emptyText)=>`
@@ -3128,6 +3142,7 @@ function renderWhatsOn(games){
     renderWhatsOn(currentGames);
     document.getElementById("whatsOnSort").focus();
   });
+  scheduleTitle.textContent=`${selectedViewingMode==="standard"?"":VIEWING_MODES[selectedViewingMode].label+" \u2022 "}What's On (${televised.length})`;
   if(getGameSearchQuery()){
     scheduleTitle.textContent=`What's On • SEARCH (${televised.length})`;
   }
@@ -3272,7 +3287,7 @@ async function loadWhatsOn(){
         if(!dedupe.has(key))dedupe.set(key,game);
       }
     }
-    return filterGamesForViewingMode(activeOrFutureGames([...dedupe.values()]));
+    return filterGamesForViewingMode([...dedupe.values()]);
   };
 
   for(let i=0;i<orderedLiveSports.length;i+=batchSize){
@@ -3310,7 +3325,7 @@ async function loadWhatsOn(){
 
   if(thisLoad!==whatsOnLoadGeneration)return;
   setWtgLoadingMeter(orderedLiveSports.length,orderedLiveSports.length);
-  currentGames=filterGamesForViewingMode(activeOrFutureGames([...dedupe.values()]));
+  currentGames=filterGamesForViewingMode([...dedupe.values()]);
   const modePrefix=selectedViewingMode==="standard"?"":`${VIEWING_MODES[selectedViewingMode].label} • `;
   scheduleTitle.textContent=`${modePrefix}What's On (${currentGames.length})`;
 
