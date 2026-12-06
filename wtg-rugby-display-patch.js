@@ -9,8 +9,6 @@
 
     favoritesOnly=false;
     updateDateMeta();
-    todayNav.classList.add("active");
-    favoritesNav.classList.remove("active");
     dateLabel.textContent=formatDate(selectedDate);
     scheduleTitle.textContent="Rugby Games";
     gamesList.innerHTML="";
