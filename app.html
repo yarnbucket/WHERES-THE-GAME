@@ -1030,10 +1030,12 @@
 .compact-game>summary{font-family:"Roboto Condensed","Arial Narrow",system-ui,sans-serif}
 .compact-time,.compact-channel{font-size:11px;font-weight:750;overflow-wrap:anywhere}
 .compact-time{font-size:13px;font-weight:850;font-variant-numeric:tabular-nums;line-height:1.1}
+.compact-time{white-space:nowrap}
 .compact-time b{color:#83ffaf;display:block}
 .compact-channel{text-align:right;color:#ffd174}
 .compact-channel-caption{display:block;margin-top:3px;font-size:8px;line-height:1.1;letter-spacing:0}
-.compact-channel-number{font-size:22px;font-weight:900;line-height:1;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
+.compact-channel-number{white-space:nowrap;font-size:22px;font-weight:900;line-height:1;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
+.compact-channel-wide{font-size:16px}
 .schedule-view-setting{margin:0 0 12px 6px;min-height:36px;padding:4px 8px;border-radius:6px;color:#f4faff;background:#0b2133}
 .compact-matchup,.compact-team{display:flex;align-items:center;gap:4px;min-width:0;font-size:12px;font-weight:750}
 .compact-team{flex:1;overflow:hidden}
@@ -3234,9 +3236,9 @@ function renderCompactGame(game,conflicts,openGames){
     :escapeHtml(game.name||"Event");
   return `<details class="compact-game" data-compact-game="${key}"${openGames.has(key)?" open":""}>
     <summary>
-      <span class="compact-time">${live?`<b>LIVE</b>${score}`:escapeHtml(formatTime(game.startTime))}</span>
+      <span class="compact-time">${live?`<b>LIVE</b>${score}`:escapeHtml(formatTime(game.startTime).replace(/\s+ET$/,""))}</span>
       <span class="compact-matchup">${sportBadge(game._sportKey,sport)}${matchup}</span>
-      <span class="compact-channel${/^\d+(?:-\d+)?$/.test(channel)?" compact-channel-number":""}" title="${escapeHtml(source.channelCaption?source.note:(game.broadcast||game.network||source.label))}">${escapeHtml(channel)}${source.channelCaption?`<small class="compact-channel-caption">${escapeHtml(source.channelCaption)}</small>`:""}</span>
+      <span class="compact-channel${/^\d+(?:-\d+)?$/.test(channel)?" compact-channel-number"+(channel.length>=4?" compact-channel-wide":""):""}" title="${escapeHtml(source.channelCaption?source.note:(game.broadcast||game.network||source.label))}">${escapeHtml(channel)}${source.channelCaption?`<small class="compact-channel-caption">${escapeHtml(source.channelCaption)}</small>`:""}</span>
     </summary>
     ${renderGame(game,conflicts)}
   </details>`;
@@ -3274,7 +3276,7 @@ function renderWhatsOn(games){
     return `<details class="espn-group" data-espn-group="${escapeHtml(row.key)}"${openGroups.has(row.key)?" open":""}><summary>ESPN+ · ${sportBadge(row.sport,sportLabels[row.sport]||row.sport)} · ${formatTime(row.items[0].startTime)} · ${row.items.length} ${row.items.length===1?"game":"games"}</summary>${choices}</details>`;
   }).join("");
   const empty=getGameSearchQuery()?`No games match "${escapeHtml(gameSearchInput.value.trim())}" for this date.`:"No games found for this date.";
-  gamesList.innerHTML=`<section class="whats-section"><div class="whats-section-head"><h3>${selectedViewingMode==="standard"?"Game schedule":"Televised Games"}</h3><span class="whats-count">${cards.length}</span></div>${rows.length?`<div class="games${whatsOnView==="compact"?" compact-schedule":""}">${body}</div>`:`<div class="whats-empty">${empty}</div>`}</section>`;
+  gamesList.innerHTML=`<section class="whats-section"><div class="whats-section-head"><h3>${selectedViewingMode==="standard"?"Game schedule":"Televised Games"}${whatsOnView==="compact"?" (ET)":""}</h3><span class="whats-count">${cards.length}</span></div>${rows.length?`<div class="games${whatsOnView==="compact"?" compact-schedule":""}">${body}</div>`:`<div class="whats-empty">${empty}</div>`}</section>`;
   scheduleTitle.textContent=`${selectedViewingMode==="standard"?"":VIEWING_MODES[selectedViewingMode].label+" \u2022 "}What's On (${cards.length})`;
   if(getGameSearchQuery()){
     scheduleTitle.textContent=`What's On • SEARCH (${cards.length})`;
