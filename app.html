@@ -1022,6 +1022,21 @@
 .status.schedule-progress strong{color:#ffe27a}
 @keyframes schedule-wake{from{left:-28%}to{left:100%}}
 @media(prefers-reduced-motion:reduce){.status.schedule-progress.waking::before{animation:none}}
+.whats-section-head{flex-wrap:wrap}
+.games.compact-schedule{gap:4px!important}
+.compact-game{min-width:0;background:#0b2133;border:1px solid #294e69;border-radius:8px;color:#f4faff}
+.compact-game>summary{min-height:46px;box-sizing:border-box;display:grid;grid-template-columns:69px minmax(0,1fr) 49px;align-items:center;gap:5px;padding:4px 6px;cursor:pointer}
+.compact-game>summary::-webkit-details-marker{display:none}
+.compact-time,.compact-channel{font-size:11px;font-weight:750;overflow-wrap:anywhere}
+.compact-time b{color:#83ffaf;display:block}
+.compact-channel{text-align:right;color:#ffd174}
+.compact-matchup,.compact-team{display:flex;align-items:center;gap:4px;min-width:0;font-size:12px;font-weight:750}
+.compact-team{flex:1;overflow:hidden}
+.compact-team>span:last-child{min-width:0;overflow:hidden;overflow-wrap:anywhere;line-height:1.15;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.compact-matchup .sport-badge{flex:none;padding:2px 3px;font-size:12px}
+.compact-matchup .sport-badge-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.compact-team .team-mark{position:relative;display:grid;place-items:center;flex:none;width:20px;height:20px;font-size:8px}
+.compact-team .team-logo{padding:0;inset:0;width:100%;height:100%}
 </style>
 </head>
 <body>
@@ -3139,8 +3154,31 @@ function sportBadge(key,label){
     wrestling:"🤼",prowrestling:"🤼",fieldhockey:"🏑",waterpolo:"🤽",olympics:"🏅"};
   const [icon,accent]=families[group]||[other[key]||"🏅","silver"];
   const name=({nhl:"NHL Hockey",mlb:"MLB Baseball",nfl:"NFL Football",nba:"NBA Basketball",wnba:"WNBA Basketball"})[key]||label;
-  return `<b class="sport-badge accent-${accent}"><i aria-hidden="true">${icon}</i> ${escapeHtml(name)}</b>`;
+  return `<b class="sport-badge accent-${accent}"><i aria-hidden="true">${icon}</i> <span class="sport-badge-label">${escapeHtml(name)}</span></b>`;
 }
+let whatsOnView=localStorage.getItem("wtg-whats-on-view")==="compact"?"compact":"cards";
+
+function renderCompactGame(game,conflicts,openGames){
+  const key=escapeHtml(encodeURIComponent(gameIdentityKey(game)));
+  const live=isLiveGame(game)&&!isCompletedGame(game);
+  const away=live?liveScore(game.awayScore):"",home=live?liveScore(game.homeScore):"";
+  const score=away!==""&&home!==""?` ${away}–${home}`:"";
+  const source=getViewingSourceDisplay(game,conflicts);
+  const channel=source.channel&&source.channel!=="—"?source.channel:(game.broadcast||game.network||"—");
+  const sport=sportLabels[game._sportKey]||game.sport||"Sports";
+  const matchup=game.away&&game.home
+    ?`<span class="compact-team"><span class="team-mark">${teamBadge(game,"away")}</span><span>${escapeHtml(game.away)}</span></span><span aria-hidden="true">@</span><span class="compact-team"><span class="team-mark">${teamBadge(game,"home")}</span><span>${escapeHtml(game.home)}</span></span>`
+    :escapeHtml(game.name||"Event");
+  return `<details class="compact-game" data-compact-game="${key}"${openGames.has(key)?" open":""}>
+    <summary>
+      <span class="compact-time">${live?`<b>LIVE</b>${score}`:escapeHtml(formatTime(game.startTime))}</span>
+      <span class="compact-matchup">${sportBadge(game._sportKey,sport)}${matchup}</span>
+      <span class="compact-channel" title="${escapeHtml(game.broadcast||game.network||source.label)}">${escapeHtml(channel)}</span>
+    </summary>
+    ${renderGame(game,conflicts)}
+  </details>`;
+}
+
 function renderWhatsOn(games){
   const sorted=sortWhatsOnGames(filterGamesBySearch(remainingGames(games)),whatsOnSort);
   const groups=new Map(),rows=[],cards=[];
@@ -3162,9 +3200,10 @@ function renderWhatsOn(games){
     groups.get(key).items.push(game);
   }
   const openGroups=new Set(Array.from(gamesList.querySelectorAll("details[data-espn-group][open]"),el=>el.dataset.espnGroup));
+  const openGames=new Set(Array.from(gamesList.querySelectorAll("details[data-compact-game][open]"),el=>el.dataset.compactGame));
   const conflicts=directvNationalConflictKeys(cards);
   const body=rows.map(row=>{
-    if(row.game)return renderGame(row.game,conflicts);
+    if(row.game)return whatsOnView==="compact"?renderCompactGame(row.game,conflicts,openGames):renderGame(row.game,conflicts);
     const choices=row.items.map(game=>{
       const name=game.name||[game.away,game.home].filter(Boolean).join(" at ")||"Event";
       return `<button type="button" class="espn-choice" data-game-key="${escapeHtml(encodeURIComponent(gameIdentityKey(game)))}" aria-label="Add ${escapeHtml(name)} to favorites"><span aria-hidden="true">☆</span><span>${escapeHtml(name)}</span></button>`;
@@ -3172,7 +3211,13 @@ function renderWhatsOn(games){
     return `<details class="espn-group" data-espn-group="${escapeHtml(row.key)}"${openGroups.has(row.key)?" open":""}><summary>ESPN+ · ${sportBadge(row.sport,sportLabels[row.sport]||row.sport)} · ${formatTime(row.items[0].startTime)} · ${row.items.length} ${row.items.length===1?"game":"games"}</summary>${choices}</details>`;
   }).join("");
   const empty=getGameSearchQuery()?`No games match "${escapeHtml(gameSearchInput.value.trim())}" for this date.`:"No games found for this date.";
-  gamesList.innerHTML=`<section class="whats-section"><div class="whats-section-head"><h3>${selectedViewingMode==="standard"?"Game schedule":"Televised Games"}</h3><label>Sort <select id="whatsOnSort"><option value="time"${whatsOnSort==="time"?" selected":""}>Start time</option><option value="sport"${whatsOnSort==="sport"?" selected":""}>Sport</option></select></label><span class="whats-count">${cards.length}</span></div>${rows.length?`<div class="games">${body}</div>`:`<div class="whats-empty">${empty}</div>`}</section>`;
+  gamesList.innerHTML=`<section class="whats-section"><div class="whats-section-head"><h3>${selectedViewingMode==="standard"?"Game schedule":"Televised Games"}</h3><label>Sort <select id="whatsOnSort"><option value="time"${whatsOnSort==="time"?" selected":""}>Start time</option><option value="sport"${whatsOnSort==="sport"?" selected":""}>Sport</option></select></label><label>View <select id="whatsOnView"><option value="cards">Cards</option><option value="compact"${whatsOnView==="compact"?" selected":""}>Compact</option></select></label><span class="whats-count">${cards.length}</span></div>${rows.length?`<div class="games${whatsOnView==="compact"?" compact-schedule":""}">${body}</div>`:`<div class="whats-empty">${empty}</div>`}</section>`;
+  document.getElementById("whatsOnView").addEventListener("change",event=>{
+    whatsOnView=event.target.value;
+    localStorage.setItem("wtg-whats-on-view",whatsOnView);
+    renderWhatsOn(currentGames);
+    document.getElementById("whatsOnView").focus();
+  });
   document.getElementById("whatsOnSort").addEventListener("change",event=>{
     whatsOnSort=event.target.value;
     renderWhatsOn(currentGames);
