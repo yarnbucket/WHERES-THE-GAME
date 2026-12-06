@@ -1039,6 +1039,9 @@
 .compact-matchup .sport-badge-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .compact-team .team-mark{position:relative;display:grid;place-items:center;flex:none;width:20px;height:20px;font-size:8px}
 .compact-team .team-logo{padding:0;inset:0;width:100%;height:100%}
+.directv-guide-footer{display:block;box-sizing:border-box;width:100%;min-height:48px;margin-top:12px;padding:13px 10px;border:1px solid #39769c;border-radius:12px;background:#102d43;color:#f4faff;font-weight:800;text-align:center;text-decoration:none}
+.directv-guide-footer[hidden]{display:none}
+.directv-guide-footer:focus-visible{outline:2px solid #ffd174;outline-offset:3px}
 </style>
 </head>
 <body>
@@ -1079,6 +1082,7 @@
   <div class="section-head"><h2 id="scheduleTitle">What's On</h2><div class="live-pill"><span class="pulse-dot"></span>LIVE & UPCOMING</div></div>
   <div id="status" class="status waking">Connecting to live sports service...</div>
   <main class="games" id="gamesList"></main>
+  <a class="directv-guide-footer" id="whatsOnDirectvGuide" href="https://www.tvtv.us/pa/pittsburgh/15220/luUSA-DITV508-X" target="_blank" rel="noopener noreferrer" hidden>DIRECTV Channel Guide &middot; 15220</a>
 </div>
 
 <div class="settings-backdrop" id="settingsBackdrop" aria-hidden="true">
@@ -2170,7 +2174,8 @@ function remainingGameCount(){
   }
   return remainingGames(currentGames).length;
 }
-function updateDateMeta(){currentTimeEl.textContent=formatCurrentEasternTime();remainingGamesEl.textContent=statusBox.matches(".schedule-progress")&&statusBox.style.display!=="none"?"Checking games…":`Remaining games: ${remainingGameCount()}`;updateProfileGameCounts()}
+const whatsOnDirectvGuide=document.getElementById("whatsOnDirectvGuide");
+function updateDateMeta(){whatsOnDirectvGuide.hidden=selectedSport!=="whats-on"||scheduleView!=="today"||favoritesOnly;currentTimeEl.textContent=formatCurrentEasternTime();remainingGamesEl.textContent=statusBox.matches(".schedule-progress")&&statusBox.style.display!=="none"?"Checking games…":`Remaining games: ${remainingGameCount()}`;updateProfileGameCounts()}
 function easternDateKey(date=new Date()){return new Intl.DateTimeFormat("en-CA",{timeZone:EASTERN_TZ,year:"numeric",month:"2-digit",day:"2-digit"}).format(date)}
 function getFavorites(){try{const raw=JSON.parse(localStorage.getItem("wtg-live-favorites")||"[]");if(!Array.isArray(raw))return[];const today=easternDateKey();const kept=raw.filter(item=>{const savedDay=item?._wtgFavoriteDay;if(savedDay)return savedDay===today;if(item?.startTime)return easternDateKey(new Date(item.startTime))===today;return false});if(kept.length!==raw.length)saveFavorites(kept);return kept}catch{return[]}}
 function saveFavorites(items){localStorage.setItem("wtg-live-favorites",JSON.stringify(items))}
