@@ -1034,7 +1034,8 @@
 .compact-time b{color:#83ffaf;display:block}
 .compact-channel{text-align:right;color:#ffd174}
 .compact-channel-caption{display:block;margin-top:3px;font-size:8px;line-height:1.1;letter-spacing:0}
-.compact-channel-number{white-space:nowrap;font-size:22px;font-weight:900;line-height:1;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
+.compact-channel-number{display:block;white-space:nowrap;font-size:22px;font-weight:900;line-height:1;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
+.compact-channel-number + .compact-channel-number{margin-top:2px}
 .compact-channel-wide{font-size:16px}
 .schedule-view-setting{margin:0 0 12px 6px;min-height:36px;padding:4px 8px;border-radius:6px;color:#f4faff;background:#0b2133}
 .compact-matchup,.compact-team{display:flex;align-items:center;gap:4px;min-width:0;font-size:12px;font-weight:750}
@@ -3223,6 +3224,23 @@ function refreshWhatsOnDisplay(){
   }
 }
 
+function compactTeamName(game,side){
+  const name=game[side];
+  if(!isCollegeSport(game._sportKey))return name;
+  const school=game[side+"School"]||name;
+  if(/^(west virginia(?: mountaineers)?|wvu)$/i.test(school))return "WVU";
+  if(/^(pittsburgh(?: panthers)?|pitt)$/i.test(school))return "Pitt";
+  return school;
+}
+
+function compactChannelNumbers(source,channel){
+  if(source.channels?.length && source.channels.every(item=>/^\d+(?:-\d+)?$/.test(item.channel))){
+    return source.channels.map(item=>item.channel);
+  }
+  const parts=String(channel).split(/\s*\/\s*/);
+  return parts.every(part=>/^\d+(?:-\d+)?$/.test(part))?parts:[];
+}
+
 function renderCompactGame(game,conflicts,openGames){
   const key=escapeHtml(encodeURIComponent(gameIdentityKey(game)));
   const live=isLiveGame(game)&&!isCompletedGame(game);
@@ -3230,15 +3248,19 @@ function renderCompactGame(game,conflicts,openGames){
   const score=away!==""&&home!==""?` ${away}–${home}`:"";
   const source=getViewingSourceDisplay(game,conflicts);
   const channel=source.channel&&source.channel!=="—"?source.channel:(game.broadcast||game.network||"—");
+  const numbers=compactChannelNumbers(source,channel);
+  const channelText=numbers.length
+    ?numbers.map(number=>`<span class="compact-channel-number${number.length>=4?" compact-channel-wide":""}">${escapeHtml(number)}</span>`).join("")
+    :escapeHtml(channel);
   const sport=sportLabels[game._sportKey]||game.sport||"Sports";
   const matchup=game.away&&game.home
-    ?`<span class="compact-team"><span class="team-mark">${teamBadge(game,"away")}</span><span>${escapeHtml(game.away)}</span></span><span aria-hidden="true">@</span><span class="compact-team"><span class="team-mark">${teamBadge(game,"home")}</span><span>${escapeHtml(game.home)}</span></span>`
+    ?`<span class="compact-team"><span class="team-mark">${teamBadge(game,"away")}</span><span>${escapeHtml(compactTeamName(game,"away"))}</span></span><span aria-hidden="true">@</span><span class="compact-team"><span class="team-mark">${teamBadge(game,"home")}</span><span>${escapeHtml(compactTeamName(game,"home"))}</span></span>`
     :escapeHtml(game.name||"Event");
   return `<details class="compact-game" data-compact-game="${key}"${openGames.has(key)?" open":""}>
     <summary>
       <span class="compact-time">${live?`<b>LIVE</b>${score}`:escapeHtml(formatTime(game.startTime).replace(/\s+ET$/,""))}</span>
       <span class="compact-matchup">${sportBadge(game._sportKey,sport)}${matchup}</span>
-      <span class="compact-channel${/^\d+(?:-\d+)?$/.test(channel)?" compact-channel-number"+(channel.length>=4?" compact-channel-wide":""):""}" title="${escapeHtml(source.channelCaption?source.note:(game.broadcast||game.network||source.label))}">${escapeHtml(channel)}${source.channelCaption?`<small class="compact-channel-caption">${escapeHtml(source.channelCaption)}</small>`:""}</span>
+      <span class="compact-channel" title="${escapeHtml(source.channelCaption?source.note:(game.broadcast||game.network||source.label))}">${channelText}${source.channelCaption?`<small class="compact-channel-caption">${escapeHtml(source.channelCaption)}</small>`:""}</span>
     </summary>
     ${renderGame(game,conflicts)}
   </details>`;
