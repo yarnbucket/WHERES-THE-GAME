@@ -1032,6 +1032,7 @@
 .compact-time{font-size:13px;font-weight:850;font-variant-numeric:tabular-nums;line-height:1.1}
 .compact-time b{color:#83ffaf;display:block}
 .compact-channel{text-align:right;color:#ffd174}
+.compact-channel-caption{display:block;margin-top:3px;font-size:8px;line-height:1.1;letter-spacing:0}
 .compact-channel-number{font-size:22px;font-weight:900;line-height:1;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
 .schedule-view-setting{margin:0 0 12px 6px;min-height:36px;padding:4px 8px;border-radius:6px;color:#f4faff;background:#0b2133}
 .compact-matchup,.compact-team{display:flex;align-items:center;gap:4px;min-width:0;font-size:12px;font-weight:750}
@@ -2253,7 +2254,7 @@ function getPittsburghNflLocalChannel(game){
     const matchup=[game.away,game.home].join(" | ");
     if(network==="FOX" && /49ers.*Giants/i.test(matchup))return {channel:"53",note:"WPGH (FOX Pittsburgh)"};
     if(network==="CBS" && /Bengals.*Browns|Bills.*Patriots/i.test(matchup))return {channel:"2",note:"KDKA (CBS Pittsburgh)"};
-    return {channel:"Out of market",note:"Outside Pittsburgh local coverage"};
+    return {channel:"9552",note:"NFL Sunday Ticket guide starts at 9552 (9552-9567). Find the matchup in the guide.",channelCaption:"NFL SUN TKT"};
   }
   return {channel:"Check guide",note:"Check the Pittsburgh guide for local coverage"};
 }
@@ -2270,6 +2271,7 @@ function getViewingSourceDisplay(game,conflictKeys=new Set()){
       return{
         label:"DIRECTV",
         channel:directv.channel,
+        channelCaption:directv.channelCaption,
         note:streams.length?`${directv.note} • Also: ${streams.join(", ")}`:directv.note,
         streams
       };
@@ -3234,7 +3236,7 @@ function renderCompactGame(game,conflicts,openGames){
     <summary>
       <span class="compact-time">${live?`<b>LIVE</b>${score}`:escapeHtml(formatTime(game.startTime))}</span>
       <span class="compact-matchup">${sportBadge(game._sportKey,sport)}${matchup}</span>
-      <span class="compact-channel${/^\d+(?:-\d+)?$/.test(channel)?" compact-channel-number":""}" title="${escapeHtml(game.broadcast||game.network||source.label)}">${escapeHtml(channel)}</span>
+      <span class="compact-channel${/^\d+(?:-\d+)?$/.test(channel)?" compact-channel-number":""}" title="${escapeHtml(source.channelCaption?source.note:(game.broadcast||game.network||source.label))}">${escapeHtml(channel)}${source.channelCaption?`<small class="compact-channel-caption">${escapeHtml(source.channelCaption)}</small>`:""}</span>
     </summary>
     ${renderGame(game,conflicts)}
   </details>`;
