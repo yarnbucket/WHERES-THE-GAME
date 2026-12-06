@@ -127,7 +127,7 @@ test("at 2 PM What's On counts exactly the televised games it displays",()=>{
   }};
   const context={getCurrentServerTime:()=>clock,gamesList,
     selectedSport:"whats-on",scheduleView:"today",favoritesOnly:false,
-    selectedViewingMode:"standard",scheduleTitle:{},whatsOnSort:"time",
+    selectedViewingMode:"standard",scheduleTitle:{},whatsOnSort:"time",whatsOnView:"cards",
     filterGamesBySearch:games=>games,isTelevisedGame:game=>game.tv,
     renderGame:game=>`<article>${game.id}</article>`,directvNationalConflictKeys:()=>[],
     getGameSearchQuery:()=>"",document:{getElementById:()=>({addEventListener(){}})},
@@ -267,4 +267,21 @@ test("team badges use the correct side's feed logo for college, NFL, NHL, MLB an
   }
   game.awayLogo="https://other.example/logo.png";
   assert.equal(context.teamBadge(game,"away"),"WD");
+});
+
+test("compact game shows the live score, provider channel and expandable card",()=>{
+  const context=vm.createContext({
+    gameIdentityKey:g=>g.id,escapeHtml:String,isLiveGame:g=>g.live,isCompletedGame:()=>false,
+    getViewingSourceDisplay:()=>({channel:"53",label:"DIRECTV"}),sportLabels:{nfl:"NFL"},
+    sportBadge:()=>"<b>Football</b>",teamBadge:(g,side)=>g[side+"Logo"],
+    renderGame:()=>"<article>Full card</article>",formatTime:()=>"1:00 PM ET"
+  });
+  for(const name of ["liveScore","renderCompactGame"])vm.runInContext(functionSource(name),context);
+  const game={id:"test",live:true,_sportKey:"nfl",away:"49ers",home:"Giants",awayScore:7,homeScore:0,awayLogo:"SF",homeLogo:"NY"};
+  const html=context.renderCompactGame(game,[],new Set(["test"]));
+  assert.match(html,/data-compact-game="test" open/);
+  assert.match(html,/LIVE<\/b> 7–0/);
+  assert.match(html,/>53<\/span>/);
+  assert.match(html,/<article>Full card<\/article>/);
+  assert.match(context.renderCompactGame({...game,live:false},[],new Set()),/1:00 PM ET/);
 });
