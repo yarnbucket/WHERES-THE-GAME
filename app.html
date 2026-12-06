@@ -1040,7 +1040,8 @@
 .compact-team .team-mark{position:relative;display:grid;place-items:center;flex:none;width:20px;height:20px;font-size:8px}
 .compact-team .team-logo{padding:0;inset:0;width:100%;height:100%}
 .directv-guide-footer{display:block;box-sizing:border-box;width:100%;min-height:48px;margin-top:12px;padding:13px 10px;border:1px solid #39769c;border-radius:12px;background:#102d43;color:#f4faff;font-weight:800;text-align:center;text-decoration:none}
-.directv-guide-footer[hidden]{display:none}
+.bottom-nav.directv-guide-nav{grid-template-columns:minmax(0,1fr)}
+.directv-guide-nav .directv-guide-footer{margin:0}
 .directv-guide-footer:focus-visible{outline:2px solid #ffd174;outline-offset:3px}
 </style>
 </head>
@@ -1082,7 +1083,6 @@
   <div class="section-head"><h2 id="scheduleTitle">What's On</h2><div class="live-pill"><span class="pulse-dot"></span>LIVE & UPCOMING</div></div>
   <div id="status" class="status waking">Connecting to live sports service...</div>
   <main class="games" id="gamesList"></main>
-  <a class="directv-guide-footer" id="whatsOnDirectvGuide" href="https://www.tvtv.us/pa/pittsburgh/15220/luUSA-DITV508-X" target="_blank" rel="noopener noreferrer" hidden>DIRECTV Channel Guide &middot; 15220</a>
 </div>
 
 <div class="settings-backdrop" id="settingsBackdrop" aria-hidden="true">
@@ -1199,10 +1199,9 @@
   </section>
 </div>
 
-<nav class="bottom-nav">
-      <button id="todayNav" class="active"><span class="nav-icon">▦</span><span>Schedule</span></button>
-      <button id="favoritesNav"><span class="nav-icon">☆</span><span>Favorites</span></button>
-    </nav>
+<nav class="bottom-nav directv-guide-nav" aria-label="TV guide">
+  <a class="directv-guide-footer" href="https://www.tvtv.us/pa/pittsburgh/15220/luUSA-DITV508-X" target="_blank" rel="noopener noreferrer">DIRECTV Channel Guide &middot; 15220</a>
+</nav>
 
 <script>
 const API_BASE="https://wheres-the-game.onrender.com";
@@ -1794,7 +1793,7 @@ function filterGamesForViewingMode(games){
 
 let selectedSport="whats-on", selectedDate=new Date(), favoritesOnly=false, currentGames=[], currentNcaafRankingMeta=null,lastUnfilteredProfileGames=[],scheduleView="today";
 let serverTimeBaseMs=null, serverTimePerfBase=null;
-const gamesList=document.getElementById("gamesList"), statusBox=document.getElementById("status"), scheduleTitle=document.getElementById("scheduleTitle"), dateLabel=document.getElementById("dateLabel"), todayNav=document.getElementById("todayNav"), favoritesNav=document.getElementById("favoritesNav"), currentTimeEl=document.getElementById("currentTime"), remainingGamesEl=document.getElementById("remainingGames"), sportTabs=document.getElementById("sportTabs"), settingsBackdrop=document.getElementById("settingsBackdrop"), sportsSettings=document.getElementById("sportsSettings"), providerOptions=document.getElementById("providerOptions"), providerNote=document.getElementById("providerNote"), viewingModeOptions=document.getElementById("viewingModeOptions"), viewingModeNote=document.getElementById("viewingModeNote"),
+const gamesList=document.getElementById("gamesList"), statusBox=document.getElementById("status"), scheduleTitle=document.getElementById("scheduleTitle"), dateLabel=document.getElementById("dateLabel"), currentTimeEl=document.getElementById("currentTime"), remainingGamesEl=document.getElementById("remainingGames"), sportTabs=document.getElementById("sportTabs"), settingsBackdrop=document.getElementById("settingsBackdrop"), sportsSettings=document.getElementById("sportsSettings"), providerOptions=document.getElementById("providerOptions"), providerNote=document.getElementById("providerNote"), viewingModeOptions=document.getElementById("viewingModeOptions"), viewingModeNote=document.getElementById("viewingModeNote"),
 profileSelect=document.getElementById("profileSelect"), activeProfileLabel=document.getElementById("activeProfileLabel"),
 loveTeamInput=document.getElementById("loveTeamInput"), hateTeamInput=document.getElementById("hateTeamInput"),
 loveTeamChips=document.getElementById("loveTeamChips"), hateTeamChips=document.getElementById("hateTeamChips"),
@@ -2174,8 +2173,7 @@ function remainingGameCount(){
   }
   return remainingGames(currentGames).length;
 }
-const whatsOnDirectvGuide=document.getElementById("whatsOnDirectvGuide");
-function updateDateMeta(){whatsOnDirectvGuide.hidden=selectedSport!=="whats-on"||scheduleView!=="today"||favoritesOnly;currentTimeEl.textContent=formatCurrentEasternTime();remainingGamesEl.textContent=statusBox.matches(".schedule-progress")&&statusBox.style.display!=="none"?"Checking games…":`Remaining games: ${remainingGameCount()}`;updateProfileGameCounts()}
+function updateDateMeta(){currentTimeEl.textContent=formatCurrentEasternTime();remainingGamesEl.textContent=statusBox.matches(".schedule-progress")&&statusBox.style.display!=="none"?"Checking games…":`Remaining games: ${remainingGameCount()}`;updateProfileGameCounts()}
 function easternDateKey(date=new Date()){return new Intl.DateTimeFormat("en-CA",{timeZone:EASTERN_TZ,year:"numeric",month:"2-digit",day:"2-digit"}).format(date)}
 function getFavorites(){try{const raw=JSON.parse(localStorage.getItem("wtg-live-favorites")||"[]");if(!Array.isArray(raw))return[];const today=easternDateKey();const kept=raw.filter(item=>{const savedDay=item?._wtgFavoriteDay;if(savedDay)return savedDay===today;if(item?.startTime)return easternDateKey(new Date(item.startTime))===today;return false});if(kept.length!==raw.length)saveFavorites(kept);return kept}catch{return[]}}
 function saveFavorites(items){localStorage.setItem("wtg-live-favorites",JSON.stringify(items))}
@@ -3351,8 +3349,6 @@ async function updateWhatsOn(thisLoad,background){
     lastWhatsOnClock=0;
     currentGames=[];
     favoritesOnly=false;
-    todayNav.classList.add("active");
-    favoritesNav.classList.remove("active");
     dateLabel.textContent=formatDate(selectedDate);
     scheduleTitle.textContent="What's On";
     gamesList.innerHTML="";
@@ -3618,7 +3614,7 @@ function renderLoveWeek(games){
 }
 async function loadLoveWeek(){
   whatsOnLoadGeneration++;
-  setScheduleView("week");favoritesOnly=false;todayNav.classList.add("active");favoritesNav.classList.remove("active");
+  setScheduleView("week");favoritesOnly=false;
   document.getElementById("collegeFilterStrip").hidden=true;document.getElementById("proFilterStrip").hidden=true;
   dateLabel.textContent="Next 7 Days";gamesList.innerHTML="";setStatus("Loading your LOVE-team week…",true);
   await hydrateLoveTeamPalettes();const specs=loveScheduleSpecs();
@@ -3634,7 +3630,7 @@ async function loadLoveWeek(){
 async function loadGames(){
   if(scheduleView==="week")return loadLoveWeek();
   if(selectedSport==="whats-on"){updateDateMeta();return loadWhatsOn()}
-  favoritesOnly=false;updateDateMeta();todayNav.classList.add("active");favoritesNav.classList.remove("active");dateLabel.textContent=formatDate(selectedDate);scheduleTitle.textContent=`${sportLabels[selectedSport]} Games`;gamesList.innerHTML="";const sportMeta=SPORT_CATALOG.find(s=>s.id===selectedSport);if(!sportMeta?.live){
+  favoritesOnly=false;updateDateMeta();dateLabel.textContent=formatDate(selectedDate);scheduleTitle.textContent=`${sportLabels[selectedSport]} Games`;gamesList.innerHTML="";const sportMeta=SPORT_CATALOG.find(s=>s.id===selectedSport);if(!sportMeta?.live){
   if(sportMeta?.sourceUrl){
     hideStatus();
     gamesList.innerHTML=`<article class="game-card"><div class="game-info"><div class="game-title-row"><h3 class="game-name">${sportMeta.label}</h3></div><p class="game-network">Live in-app schedule feed is not connected yet.</p><p class="game-venue">Use the verified source below for current schedule information.</p><p style="margin-top:14px"><a href="${sportMeta.sourceUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:10px 14px;border-radius:10px;background:#111827;color:#fff;text-decoration:none;font-weight:700">${sportMeta.sourceLabel||"Open Official Schedule"} ↗</a></p></div></article>`;
@@ -3643,7 +3639,7 @@ async function loadGames(){
   setStatus(`${sportMeta?.label||"This sport"} is enabled in 0.1C. Its live schedule and channel feed is the next data connection step.`);
   return
 }setStatus("Loading live games... If the free backend was asleep, this can take up to about a minute.",true);try{const date=toApiDate(selectedDate);const response=await fetch(`${API_BASE}/resolve?sport=${selectedSport}&date=${date}&provider=directv`);if(!response.ok)throw new Error(`HTTP ${response.status}`);const data=await response.json();syncServerTime(data.serverTime);let loadedGames=(Array.isArray(data.games)?data.games:[]).map(game=>({...game,_sportKey:selectedSport}));if(selectedSport==="ncaaf"){currentNcaafRankLookup=await fetchNcaafTop25Lookup();loadedGames=mergeNcaafTop25Ranks(loadedGames,currentNcaafRankLookup);currentNcaafRankingMeta={source:currentNcaafRankLookup?.source||data.rankingSource||"AP Top 25",week:data.rankingWeek??null,season:data.rankingSeason??null,healthy:Boolean(currentNcaafRankLookup)||data.rankingHealthy===true,rankedTeamCount:Number(currentNcaafRankLookup?.count||data.rankedTeamCount||0)};}else{currentNcaafRankingMeta=null;currentNcaafRankLookup=null;}currentGames=filterGamesForViewingMode(activeOrFutureGames(loadedGames));const modePrefix=selectedViewingMode==="standard"?"":`${VIEWING_MODES[selectedViewingMode].label} • `;scheduleTitle.textContent=`${modePrefix}${sportLabels[selectedSport]} Games (${currentGames.length})`;if(!currentGames.length){setStatus(selectedViewingMode==="national"?"No nationally televised linear-TV games match this sport and date.":selectedViewingMode==="local"?"No Pittsburgh / Tri-State local-team games match this sport and date.":"No games found for this sport and date.");return}if(isCollegeSport(selectedSport)){renderCollegeFilter();renderProFilter();renderCollegeGames()}else if(isProSport(selectedSport)){renderCollegeFilter();renderProFilter();renderProGames()}else{renderCollegeFilter();renderProFilter();hideStatus();renderGames(currentGames)}}catch(error){console.error(error);setStatus("Could not load live games. The backend may still be waking up; refresh in a moment.")}}
-function loadFavorites(){whatsOnLoadGeneration++;favoritesOnly=true;updateDateMeta();todayNav.classList.remove("active");favoritesNav.classList.add("active");const allFavs=getFavorites();const modeFavs=filterGamesForViewingMode(allFavs);currentGames=modeFavs;const favs=filterGamesBySearch(modeFavs);dateLabel.textContent="Favorites";const modePrefix=selectedViewingMode==="standard"?"":`${VIEWING_MODES[selectedViewingMode].label} • `;scheduleTitle.textContent=getGameSearchQuery()?`${modePrefix}Favorite Games • SEARCH (${favs.length})`:`${modePrefix}Favorite Games (${favs.length})`;if(!favs.length){gamesList.innerHTML="";setStatus(getGameSearchQuery()?`No favorite games match "${gameSearchInput.value.trim()}".`:allFavs.length?`No favorite games match ${VIEWING_MODES[selectedViewingMode].label} mode.`:"No favorite games yet. Tap ☆ on a game to save it.");return}hideStatus();renderGames(favs)}
+function loadFavorites(){whatsOnLoadGeneration++;favoritesOnly=true;updateDateMeta();const allFavs=getFavorites();const modeFavs=filterGamesForViewingMode(allFavs);currentGames=modeFavs;const favs=filterGamesBySearch(modeFavs);dateLabel.textContent="Favorites";const modePrefix=selectedViewingMode==="standard"?"":`${VIEWING_MODES[selectedViewingMode].label} • `;scheduleTitle.textContent=getGameSearchQuery()?`${modePrefix}Favorite Games • SEARCH (${favs.length})`:`${modePrefix}Favorite Games (${favs.length})`;if(!favs.length){gamesList.innerHTML="";setStatus(getGameSearchQuery()?`No favorite games match "${gameSearchInput.value.trim()}".`:allFavs.length?`No favorite games match ${VIEWING_MODES[selectedViewingMode].label} mode.`:"No favorite games yet. Tap ☆ on a game to save it.");return}hideStatus();renderGames(favs)}
 
 let gameSearchTimer=null;
 gameSearchInput?.addEventListener("input",()=>{
@@ -3747,8 +3743,6 @@ scheduleViewToggle?.addEventListener("click",event=>{const button=event.target.c
 document.getElementById("prevDay").addEventListener("click",()=>{setScheduleView("today");selectedDate.setDate(selectedDate.getDate()-1);selectedDate=new Date(selectedDate);loadGames()});
 document.getElementById("nextDay").addEventListener("click",()=>{setScheduleView("today");selectedDate.setDate(selectedDate.getDate()+1);selectedDate=new Date(selectedDate);loadGames()});
 document.getElementById("todayBtn").addEventListener("click",()=>{setScheduleView("today");selectedDate=new Date();loadGames()});
-todayNav.addEventListener("click",()=>{setScheduleView("today");selectedDate=new Date();selectedSport="whats-on";activeCollegeFilter="all";activeProFilter="all";renderSportTabs();renderCollegeFilter();renderProFilter();loadGames()});
-favoritesNav.addEventListener("click",()=>{setScheduleView("today");document.getElementById("collegeFilterStrip").hidden=true;document.getElementById("proFilterStrip").hidden=true;loadFavorites()});
 gamesList.addEventListener("click",event=>{
   const favoriteButton=event.target.closest(".favorite,.espn-choice");
   if(favoriteButton){
