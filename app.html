@@ -1161,6 +1161,12 @@
           <option value="cards">Cards</option>
         </select>
       </label>
+      <label class="settings-copy">What's On sort
+        <select id="whatsOnSort" class="schedule-view-setting">
+          <option value="time">Start time</option>
+          <option value="sport">Sport</option>
+        </select>
+      </label>
       <h3>TV Provider</h3>
       <p class="settings-copy">DIRECTV is the default. Choose another provider and Where's the Game will remember it on this device.</p>
       <div class="provider-options" id="providerOptions">
@@ -3138,7 +3144,7 @@ function sortByPreferences(games){
   });
 }
 
-let whatsOnSort="time";
+let whatsOnSort=localStorage.getItem("wtg-whats-on-sort")==="sport"?"sport":"time";
 function sortWhatsOnGames(games,mode){
   const start=game=>Date.parse(game.startTime||"");
   const time=game=>Number.isFinite(start(game))?start(game):Infinity;
@@ -3172,10 +3178,21 @@ whatsOnViewSetting.value=whatsOnView;
 whatsOnViewSetting.addEventListener("change",()=>{
   whatsOnView=whatsOnViewSetting.value;
   localStorage.setItem("wtg-whats-on-view",whatsOnView);
+  refreshWhatsOnDisplay();
+});
+const whatsOnSortSetting=document.getElementById("whatsOnSort");
+whatsOnSortSetting.value=whatsOnSort;
+whatsOnSortSetting.addEventListener("change",()=>{
+  whatsOnSort=whatsOnSortSetting.value;
+  localStorage.setItem("wtg-whats-on-sort",whatsOnSort);
+  refreshWhatsOnDisplay();
+});
+
+function refreshWhatsOnDisplay(){
   if(selectedSport==="whats-on" && scheduleView==="today" && !favoritesOnly && gamesList.querySelector(".whats-section")){
     renderWhatsOn(currentGames);
   }
-});
+}
 
 function renderCompactGame(game,conflicts,openGames){
   const key=escapeHtml(encodeURIComponent(gameIdentityKey(game)));
@@ -3230,12 +3247,7 @@ function renderWhatsOn(games){
     return `<details class="espn-group" data-espn-group="${escapeHtml(row.key)}"${openGroups.has(row.key)?" open":""}><summary>ESPN+ · ${sportBadge(row.sport,sportLabels[row.sport]||row.sport)} · ${formatTime(row.items[0].startTime)} · ${row.items.length} ${row.items.length===1?"game":"games"}</summary>${choices}</details>`;
   }).join("");
   const empty=getGameSearchQuery()?`No games match "${escapeHtml(gameSearchInput.value.trim())}" for this date.`:"No games found for this date.";
-  gamesList.innerHTML=`<section class="whats-section"><div class="whats-section-head"><h3>${selectedViewingMode==="standard"?"Game schedule":"Televised Games"}</h3><label>Sort <select id="whatsOnSort"><option value="time"${whatsOnSort==="time"?" selected":""}>Start time</option><option value="sport"${whatsOnSort==="sport"?" selected":""}>Sport</option></select></label><span class="whats-count">${cards.length}</span></div>${rows.length?`<div class="games${whatsOnView==="compact"?" compact-schedule":""}">${body}</div>`:`<div class="whats-empty">${empty}</div>`}</section>`;
-  document.getElementById("whatsOnSort").addEventListener("change",event=>{
-    whatsOnSort=event.target.value;
-    renderWhatsOn(currentGames);
-    document.getElementById("whatsOnSort").focus();
-  });
+  gamesList.innerHTML=`<section class="whats-section"><div class="whats-section-head"><h3>${selectedViewingMode==="standard"?"Game schedule":"Televised Games"}</h3><span class="whats-count">${cards.length}</span></div>${rows.length?`<div class="games${whatsOnView==="compact"?" compact-schedule":""}">${body}</div>`:`<div class="whats-empty">${empty}</div>`}</section>`;
   scheduleTitle.textContent=`${selectedViewingMode==="standard"?"":VIEWING_MODES[selectedViewingMode].label+" \u2022 "}What's On (${cards.length})`;
   if(getGameSearchQuery()){
     scheduleTitle.textContent=`What's On • SEARCH (${cards.length})`;
