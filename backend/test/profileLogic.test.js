@@ -291,8 +291,8 @@ test("Pittsburgh numbers are reserved for verified regional NFL matchups",()=>{
   vm.runInContext(functionSource("getPittsburghNflLocalChannel"),context);
   const game={_sportKey:"nfl",startTime:"2026-12-06T18:00:00Z",broadcast:"FOX",away:"San Francisco 49ers",home:"New York Giants"};
   assert.equal(context.getPittsburghNflLocalChannel(game).channel,"53");
-  assert.equal(context.getPittsburghNflLocalChannel({...game,away:"Green Bay Packers",home:"New Orleans Saints"}).channel,"FOX");
+  assert.equal(context.getPittsburghNflLocalChannel({...game,away:"Green Bay Packers",home:"New Orleans Saints"}).channel,"Out of market");
   assert.equal(context.getPittsburghNflLocalChannel({...game,broadcast:"CBS",away:"Cincinnati Bengals",home:"Cleveland Browns"}).channel,"2");
-  assert.equal(context.getPittsburghNflLocalChannel({...game,startTime:"2026-12-13T18:00:00Z"}).channel,"FOX");
+  assert.equal(context.getPittsburghNflLocalChannel({...game,startTime:"2026-12-13T18:00:00Z"}).channel,"Check guide");
   assert.equal(context.getPittsburghNflLocalChannel({...game,broadcast:"NBC"}),null);
 });
