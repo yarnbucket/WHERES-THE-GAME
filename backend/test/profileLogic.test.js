@@ -285,3 +285,14 @@ test("compact game shows the live score, provider channel and expandable card",(
   assert.match(html,/<article>Full card<\/article>/);
   assert.match(context.renderCompactGame({...game,live:false},[],new Set()),/1:00 PM ET/);
 });
+
+test("Pittsburgh numbers are reserved for verified regional NFL matchups",()=>{
+  const context=vm.createContext({easternDateKey:d=>d.toISOString().slice(0,10)});
+  vm.runInContext(functionSource("getPittsburghNflLocalChannel"),context);
+  const game={_sportKey:"nfl",startTime:"2026-12-06T18:00:00Z",broadcast:"FOX",away:"San Francisco 49ers",home:"New York Giants"};
+  assert.equal(context.getPittsburghNflLocalChannel(game).channel,"53");
+  assert.equal(context.getPittsburghNflLocalChannel({...game,away:"Green Bay Packers",home:"New Orleans Saints"}).channel,"FOX");
+  assert.equal(context.getPittsburghNflLocalChannel({...game,broadcast:"CBS",away:"Cincinnati Bengals",home:"Cleveland Browns"}).channel,"2");
+  assert.equal(context.getPittsburghNflLocalChannel({...game,startTime:"2026-12-13T18:00:00Z"}).channel,"FOX");
+  assert.equal(context.getPittsburghNflLocalChannel({...game,broadcast:"NBC"}),null);
+});
