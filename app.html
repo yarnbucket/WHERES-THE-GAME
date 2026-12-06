@@ -1030,6 +1030,8 @@
 .compact-time,.compact-channel{font-size:11px;font-weight:750;overflow-wrap:anywhere}
 .compact-time b{color:#83ffaf;display:block}
 .compact-channel{text-align:right;color:#ffd174}
+.compact-channel-number{font-size:20px;font-weight:900;line-height:1;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
+.schedule-view-setting{margin:0 0 12px 6px;min-height:36px;padding:4px 8px;border-radius:6px;color:#f4faff;background:#0b2133}
 .compact-matchup,.compact-team{display:flex;align-items:center;gap:4px;min-width:0;font-size:12px;font-weight:750}
 .compact-team{flex:1;overflow:hidden}
 .compact-team>span:last-child{min-width:0;overflow:hidden;overflow-wrap:anywhere;line-height:1.15;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
@@ -1152,6 +1154,13 @@
     <div class="settings-divider"></div>
 
     <div class="provider-settings-block">
+      <h3>Schedule Display</h3>
+      <label class="settings-copy">What's On view
+        <select id="whatsOnView" class="schedule-view-setting">
+          <option value="compact">Compact</option>
+          <option value="cards">Cards</option>
+        </select>
+      </label>
       <h3>TV Provider</h3>
       <p class="settings-copy">DIRECTV is the default. Choose another provider and Where's the Game will remember it on this device.</p>
       <div class="provider-options" id="providerOptions">
@@ -3156,7 +3165,17 @@ function sportBadge(key,label){
   const name=({nhl:"NHL Hockey",mlb:"MLB Baseball",nfl:"NFL Football",nba:"NBA Basketball",wnba:"WNBA Basketball"})[key]||label;
   return `<b class="sport-badge accent-${accent}"><i aria-hidden="true">${icon}</i> <span class="sport-badge-label">${escapeHtml(name)}</span></b>`;
 }
-let whatsOnView=localStorage.getItem("wtg-whats-on-view")==="compact"?"compact":"cards";
+let whatsOnView=localStorage.getItem("wtg-whats-on-view")==="cards"?"cards":"compact";
+
+const whatsOnViewSetting=document.getElementById("whatsOnView");
+whatsOnViewSetting.value=whatsOnView;
+whatsOnViewSetting.addEventListener("change",()=>{
+  whatsOnView=whatsOnViewSetting.value;
+  localStorage.setItem("wtg-whats-on-view",whatsOnView);
+  if(selectedSport==="whats-on" && scheduleView==="today" && !favoritesOnly && gamesList.querySelector(".whats-section")){
+    renderWhatsOn(currentGames);
+  }
+});
 
 function renderCompactGame(game,conflicts,openGames){
   const key=escapeHtml(encodeURIComponent(gameIdentityKey(game)));
@@ -3173,7 +3192,7 @@ function renderCompactGame(game,conflicts,openGames){
     <summary>
       <span class="compact-time">${live?`<b>LIVE</b>${score}`:escapeHtml(formatTime(game.startTime))}</span>
       <span class="compact-matchup">${sportBadge(game._sportKey,sport)}${matchup}</span>
-      <span class="compact-channel" title="${escapeHtml(game.broadcast||game.network||source.label)}">${escapeHtml(channel)}</span>
+      <span class="compact-channel${/^\d+(?:-\d+)?$/.test(channel)?" compact-channel-number":""}" title="${escapeHtml(game.broadcast||game.network||source.label)}">${escapeHtml(channel)}</span>
     </summary>
     ${renderGame(game,conflicts)}
   </details>`;
@@ -3211,13 +3230,7 @@ function renderWhatsOn(games){
     return `<details class="espn-group" data-espn-group="${escapeHtml(row.key)}"${openGroups.has(row.key)?" open":""}><summary>ESPN+ · ${sportBadge(row.sport,sportLabels[row.sport]||row.sport)} · ${formatTime(row.items[0].startTime)} · ${row.items.length} ${row.items.length===1?"game":"games"}</summary>${choices}</details>`;
   }).join("");
   const empty=getGameSearchQuery()?`No games match "${escapeHtml(gameSearchInput.value.trim())}" for this date.`:"No games found for this date.";
-  gamesList.innerHTML=`<section class="whats-section"><div class="whats-section-head"><h3>${selectedViewingMode==="standard"?"Game schedule":"Televised Games"}</h3><label>Sort <select id="whatsOnSort"><option value="time"${whatsOnSort==="time"?" selected":""}>Start time</option><option value="sport"${whatsOnSort==="sport"?" selected":""}>Sport</option></select></label><label>View <select id="whatsOnView"><option value="cards">Cards</option><option value="compact"${whatsOnView==="compact"?" selected":""}>Compact</option></select></label><span class="whats-count">${cards.length}</span></div>${rows.length?`<div class="games${whatsOnView==="compact"?" compact-schedule":""}">${body}</div>`:`<div class="whats-empty">${empty}</div>`}</section>`;
-  document.getElementById("whatsOnView").addEventListener("change",event=>{
-    whatsOnView=event.target.value;
-    localStorage.setItem("wtg-whats-on-view",whatsOnView);
-    renderWhatsOn(currentGames);
-    document.getElementById("whatsOnView").focus();
-  });
+  gamesList.innerHTML=`<section class="whats-section"><div class="whats-section-head"><h3>${selectedViewingMode==="standard"?"Game schedule":"Televised Games"}</h3><label>Sort <select id="whatsOnSort"><option value="time"${whatsOnSort==="time"?" selected":""}>Start time</option><option value="sport"${whatsOnSort==="sport"?" selected":""}>Sport</option></select></label><span class="whats-count">${cards.length}</span></div>${rows.length?`<div class="games${whatsOnView==="compact"?" compact-schedule":""}">${body}</div>`:`<div class="whats-empty">${empty}</div>`}</section>`;
   document.getElementById("whatsOnSort").addEventListener("change",event=>{
     whatsOnSort=event.target.value;
     renderWhatsOn(currentGames);
