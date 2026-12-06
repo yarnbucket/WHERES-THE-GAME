@@ -283,7 +283,7 @@ test("compact game shows the live score, provider channel and expandable card",(
   assert.match(html,/LIVE<\/b> 7–0/);
   assert.match(html,/>53<\/span>/);
   assert.match(html,/<article>Full card<\/article>/);
-  assert.match(context.renderCompactGame({...game,live:false},[],new Set()),/1:00 PM ET/);
+  assert.match(context.renderCompactGame({...game,live:false},[],new Set()),/class="compact-time">1:00 PM<\/span>/);
 });
 
 test("Pittsburgh numbers are reserved for verified regional NFL matchups",()=>{
