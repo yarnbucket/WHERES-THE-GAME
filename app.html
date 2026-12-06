@@ -1025,19 +1025,21 @@
 .whats-section-head{flex-wrap:wrap}
 .games.compact-schedule{gap:4px!important}
 .compact-game{min-width:0;background:#0b2133;border:1px solid #294e69;border-radius:8px;color:#f4faff}
-.compact-game>summary{min-height:46px;box-sizing:border-box;display:grid;grid-template-columns:69px minmax(0,1fr) 49px;align-items:center;gap:5px;padding:4px 6px;cursor:pointer}
+.compact-game>summary{min-height:46px;box-sizing:border-box;display:grid;grid-template-columns:65px minmax(0,1fr) 48px;align-items:center;gap:5px;padding:4px 6px;cursor:pointer}
 .compact-game>summary::-webkit-details-marker{display:none}
+.compact-game>summary{font-family:"Roboto Condensed","Arial Narrow",system-ui,sans-serif}
 .compact-time,.compact-channel{font-size:11px;font-weight:750;overflow-wrap:anywhere}
+.compact-time{font-size:13px;font-weight:850;font-variant-numeric:tabular-nums;line-height:1.1}
 .compact-time b{color:#83ffaf;display:block}
 .compact-channel{text-align:right;color:#ffd174}
-.compact-channel-number{font-size:20px;font-weight:900;line-height:1;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
+.compact-channel-number{font-size:22px;font-weight:900;line-height:1;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
 .schedule-view-setting{margin:0 0 12px 6px;min-height:36px;padding:4px 8px;border-radius:6px;color:#f4faff;background:#0b2133}
 .compact-matchup,.compact-team{display:flex;align-items:center;gap:4px;min-width:0;font-size:12px;font-weight:750}
 .compact-team{flex:1;overflow:hidden}
-.compact-team>span:last-child{min-width:0;overflow:hidden;overflow-wrap:anywhere;line-height:1.15;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.compact-team>span:last-child{min-width:0;overflow-wrap:break-word;line-height:1.1}
 .compact-matchup .sport-badge{flex:none;padding:2px 3px;font-size:12px}
 .compact-matchup .sport-badge-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.compact-team .team-mark{position:relative;display:grid;place-items:center;flex:none;width:20px;height:20px;font-size:8px}
+.compact-team .team-mark{position:relative;display:grid;place-items:center;flex:none;width:16px;height:16px;font-size:8px}
 .compact-team .team-logo{padding:0;inset:0;width:100%;height:100%}
 .directv-guide-footer{display:block;box-sizing:border-box;width:100%;min-height:48px;margin-top:12px;padding:13px 10px;border:1px solid #39769c;border-radius:12px;background:#102d43;color:#f4faff;font-weight:800;text-align:center;text-decoration:none}
 .bottom-nav.directv-guide-nav{grid-template-columns:minmax(0,1fr)}
@@ -2251,9 +2253,9 @@ function getPittsburghNflLocalChannel(game){
     const matchup=[game.away,game.home].join(" | ");
     if(network==="FOX" && /49ers.*Giants/i.test(matchup))return {channel:"53",note:"WPGH (FOX Pittsburgh)"};
     if(network==="CBS" && /Bengals.*Browns|Bills.*Patriots/i.test(matchup))return {channel:"2",note:"KDKA (CBS Pittsburgh)"};
-    return {channel:network,note:"Outside Pittsburgh local coverage"};
+    return {channel:"Out of market",note:"Outside Pittsburgh local coverage"};
   }
-  return {channel:network,note:"Check the Pittsburgh guide for local coverage"};
+  return {channel:"Check guide",note:"Check the Pittsburgh guide for local coverage"};
 }
 
 function getViewingSourceDisplay(game,conflictKeys=new Set()){
