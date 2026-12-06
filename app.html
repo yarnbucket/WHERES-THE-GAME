@@ -1016,6 +1016,12 @@
 .sport-badge.accent-amber{border-color:#ffbe45}.sport-badge.accent-violet{border-color:#c191ff}.sport-badge.accent-ice{border-color:#79dcff}.sport-badge.accent-red{border-color:#ff6974}
 .game-card .game-sport{min-width:0;flex-wrap:wrap}
 .game-live-badge{flex:none;padding:3px 8px;border:1px solid #70ffac;border-radius:999px;background:#07351f;color:#83ffaf;font-size:12px;font-weight:900;letter-spacing:.07em;line-height:1.2;box-shadow:0 0 7px #35df8866}
+.status.schedule-progress{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:10px;background:#162437;color:#fff;border:1px solid #a88124;text-shadow:0 1px 3px #000}
+.status.schedule-progress::before{content:"";position:absolute;inset:0 auto 0 0;width:var(--schedule-progress,0%);background:#a16d00;border-right:2px solid #ffd74c;z-index:-1}
+.status.schedule-progress.waking::before{width:28%;background:linear-gradient(90deg,transparent,#a16d00);animation:schedule-wake 1.5s linear infinite}
+.status.schedule-progress strong{color:#ffe27a}
+@keyframes schedule-wake{from{left:-28%}to{left:100%}}
+@media(prefers-reduced-motion:reduce){.status.schedule-progress.waking::before{animation:none}}
 </style>
 </head>
 <body>
@@ -2134,7 +2140,7 @@ function remainingGameCount(){
   }
   return remainingGames(currentGames).length;
 }
-function updateDateMeta(){currentTimeEl.textContent=formatCurrentEasternTime();remainingGamesEl.textContent=`Remaining games: ${remainingGameCount()}`;updateProfileGameCounts()}
+function updateDateMeta(){currentTimeEl.textContent=formatCurrentEasternTime();remainingGamesEl.textContent=statusBox.matches(".schedule-progress")&&statusBox.style.display!=="none"?"Checking games…":`Remaining games: ${remainingGameCount()}`;updateProfileGameCounts()}
 function easternDateKey(date=new Date()){return new Intl.DateTimeFormat("en-CA",{timeZone:EASTERN_TZ,year:"numeric",month:"2-digit",day:"2-digit"}).format(date)}
 function getFavorites(){try{const raw=JSON.parse(localStorage.getItem("wtg-live-favorites")||"[]");if(!Array.isArray(raw))return[];const today=easternDateKey();const kept=raw.filter(item=>{const savedDay=item?._wtgFavoriteDay;if(savedDay)return savedDay===today;if(item?.startTime)return easternDateKey(new Date(item.startTime))===today;return false});if(kept.length!==raw.length)saveFavorites(kept);return kept}catch{return[]}}
 function saveFavorites(items){localStorage.setItem("wtg-live-favorites",JSON.stringify(items))}
@@ -3238,22 +3244,6 @@ async function fetchSportGamesForWhatsOn(sportKey,date){
   return {games:[],serverTime:null,error:lastError,sportKey};
 }
 
-function setWtgLoadingMeter(done,total){
-  const title=document.getElementById("wtgLoadingTitle");
-  if(!title)return;
-  const safeTotal=Math.max(1,Number(total)||1);
-  const safeDone=Math.max(0,Math.min(safeTotal,Number(done)||0));
-  const pct=Math.round((safeDone/safeTotal)*100);
-  title.style.setProperty("--wtg-load",`${pct}%`);
-  title.setAttribute("aria-label",`WHERE'S THE GAME? ${pct}% loaded`);
-  if(pct>=100){
-    title.classList.remove("wtg-load-complete");
-    void title.offsetWidth;
-    title.classList.add("wtg-load-complete");
-  }else title.classList.remove("wtg-load-complete");
-}
-function resetWtgLoadingMeter(){setWtgLoadingMeter(0,1)}
-
 let whatsOnLoadGeneration=0;
 
 const WHATS_ON_REFRESH_MS=60000;
@@ -3291,16 +3281,14 @@ async function updateWhatsOn(thisLoad,background){
     dateLabel.textContent=formatDate(selectedDate);
     scheduleTitle.textContent="What's On";
     gamesList.innerHTML="";
-    setStatus("Loading today's televised and streaming games...",true);
+    showScheduleProgress("Waking sports server…");
 
-    resetWtgLoadingMeter();
   }
   const visible=new Set(getVisibleSportIds());
   const liveSports=SPORT_CATALOG.filter(s=>s.live&&visible.has(s.id));
   const date=toApiDate(selectedDate);
 
   if(!liveSports.length){
-    setWtgLoadingMeter(1,1);
     currentGames=[];
     hideStatus();
     gamesList.innerHTML=`<div class="whats-empty">No live sports are enabled in Settings.</div>`;
@@ -3309,7 +3297,6 @@ async function updateWhatsOn(thisLoad,background){
   }
 
   if(!background){
-    setStatus("Waking sports server...",true);
     try{
       const health=await wakeBackend();
       if(thisLoad!==whatsOnLoadGeneration)return;
@@ -3317,9 +3304,7 @@ async function updateWhatsOn(thisLoad,background){
     }catch(error){
       if(thisLoad!==whatsOnLoadGeneration)return;
       console.warn("WTG backend wake check did not complete",error);
-      setStatus("Sports server is responding slowly. Loading available games...",true);
     }
-
   }
   const results=[];
   const batchSize=6;
@@ -3327,17 +3312,12 @@ async function updateWhatsOn(thisLoad,background){
   let failed=0;
   const previousGames=currentGames;
 
-  // Load favorite and high-interest sports first so What's On becomes useful
-  // quickly, while still scanning every enabled sport in the background.
-  const profilePriority=getActiveProfile().favoriteSports||[];
-  const corePriority=["nfl","ncaaf","mlb","nhl","nba","wnba","soccer","golf","tennis","racing"];
-  const priorityIds=[...new Set([...profilePriority,...corePriority])];
-  const priorityIndex=new Map(priorityIds.map((id,index)=>[id,index]));
-  const orderedLiveSports=[...liveSports].sort((a,b)=>{
-    const ai=priorityIndex.has(a.id)?priorityIndex.get(a.id):9999;
-    const bi=priorityIndex.has(b.id)?priorityIndex.get(b.id):9999;
-    return ai-bi || SPORT_CATALOG.indexOf(a)-SPORT_CATALOG.indexOf(b);
-  });
+  const coreIds=["nfl","ncaaf","nba","ncaab","nhl","mlb"];
+  const core=coreIds.map(id=>liveSports.find(s=>s.id===id)).filter(Boolean);
+  const other=liveSports.filter(s=>!coreIds.includes(s.id));
+  const batches=[core];
+  for(let i=0;i<other.length;i+=batchSize)batches.push(other.slice(i,i+batchSize));
+  let scheduleVisible=false;
 
   const buildLoadedGames=()=>{
     const dedupe=new Map();
@@ -3353,33 +3333,35 @@ async function updateWhatsOn(thisLoad,background){
     return filterGamesForViewingMode([...dedupe.values()]);
   };
 
-  for(let i=0;i<orderedLiveSports.length;i+=batchSize){
-    const batch=orderedLiveSports.slice(i,i+batchSize);
-    const batchResults=await Promise.all(batch.map(s=>fetchSportGamesForWhatsOn(s.id,date)));
+  for(const batch of batches){
     if(thisLoad!==whatsOnLoadGeneration)return;
-    results.push(...batchResults);
-    completed+=batchResults.length;
-    failed+=batchResults.filter(r=>r.error).length;
-    if(background)continue;
-    setWtgLoadingMeter(completed,orderedLiveSports.length);
+    const label=batch===core&&core.length?"Checking core sports…":"Loading more sports…";
+    if(!background&&!scheduleVisible)showScheduleProgress(label,Math.floor(100*completed/liveSports.length));
+    await Promise.all(batch.map(async sport=>{
+      const result=await fetchSportGamesForWhatsOn(sport.id,date);
+      if(thisLoad!==whatsOnLoadGeneration)return;
+      results.push(result);
+      completed++;
+      if(result.error)failed++;
+      if(background)return;
 
-    const loadedGames=buildLoadedGames();
-    if(loadedGames.length){
-      currentGames=loadedGames;
-      const modePrefix=selectedViewingMode==="standard"?"":`${VIEWING_MODES[selectedViewingMode].label} • `;
-      scheduleTitle.textContent=`${modePrefix}What's On (${currentGames.length})`;
-      renderWhatsOn(currentGames);
-      setStatus(`Loading more sports... ${completed}/${orderedLiveSports.length}`,true);
-    }else{
-      setStatus(`Loading today's games... ${completed}/${orderedLiveSports.length}`,true);
-    }
+      currentGames=buildLoadedGames();
+      if(currentGames.length)renderWhatsOn(currentGames);
+      scheduleVisible=Boolean(gamesList.querySelector(".games"));
+      if(scheduleVisible){
+        hideStatus();
+        updateDateMeta();
+      }else{
+        gamesList.innerHTML="";
+        showScheduleProgress(label,Math.floor(100*completed/liveSports.length));
+      }
+    }));
   }
 
   const serverTime=results.map(x=>x.serverTime).find(Boolean);
   if(serverTime && !background)syncServerTime(serverTime);
 
   if(thisLoad!==whatsOnLoadGeneration)return;
-  if(!background)setWtgLoadingMeter(orderedLiveSports.length,orderedLiveSports.length);
   currentGames=buildLoadedGames();
   const modePrefix=selectedViewingMode==="standard"?"":`${VIEWING_MODES[selectedViewingMode].label} • `;
   scheduleTitle.textContent=`${modePrefix}What's On (${currentGames.length})`;
@@ -3525,6 +3507,18 @@ function renderGames(games){
   const ordered=favoritesOnly?games:sortWhatsOnGames(games,"time");
   const conflictKeys=directvNationalConflictKeys(ordered);
   gamesList.innerHTML=ordered.map(game=>renderGame(game,conflictKeys)).join("");
+  updateDateMeta();
+}
+function showScheduleProgress(label,percent){
+  statusBox.className=percent==null?"status schedule-progress waking":"status schedule-progress";
+  statusBox.style.display="flex";
+  statusBox.style.setProperty("--schedule-progress",percent==null?"0%":percent+"%");
+  statusBox.textContent=label;
+  if(percent!=null){
+    const value=document.createElement("strong");
+    value.textContent=percent+"%";
+    statusBox.appendChild(value);
+  }
   updateDateMeta();
 }
 function setStatus(text,waking=false){statusBox.textContent=text;statusBox.className=waking?"status waking":"status";statusBox.style.display="block"}
