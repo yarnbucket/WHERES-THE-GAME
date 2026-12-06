@@ -276,15 +276,17 @@ test("compact game shows the live score, provider channel and expandable card",(
     sportBadge:()=>"<b>Football</b>",teamBadge:(g,side)=>g[side+"Logo"],
     renderGame:()=>"<article>Full card</article>",formatTime:()=>"1:00 PM ET"
   });
-  for(const name of ["liveScore","compactTeamName","compactChannelNumbers","renderCompactGame"])vm.runInContext(functionSource(name),context);
+  for(const name of ["liveScore","shortTeamName","compactChannelNumbers","renderCompactGame"])vm.runInContext(functionSource(name),context);
   const game={id:"test",live:true,_sportKey:"nfl",away:"49ers",home:"Giants",awayScore:7,homeScore:0,awayLogo:"SF",homeLogo:"NY"};
   const html=context.renderCompactGame(game,[],new Set(["test"]));
   assert.match(html,/data-compact-game="test" open/);
   assert.match(html,/LIVE<\/b> 7–0/);
   assert.match(html,/>53<\/span>/);
-  assert.equal(context.compactTeamName({_sportKey:"ncaab",away:"West Virginia Mountaineers"},"away"),"WVU");
-  assert.equal(context.compactTeamName({_sportKey:"ncaab",homeSchool:"Pittsburgh"},"home"),"Pitt");
-  assert.equal(context.compactTeamName({_sportKey:"ncaab",homeSchool:"Michigan State"},"home"),"Michigan State");
+  assert.equal(context.shortTeamName({_sportKey:"ncaab",away:"West Virginia Mountaineers"},"away"),"WVU");
+  assert.equal(context.shortTeamName({_sportKey:"ncaab",homeSchool:"Pittsburgh"},"home"),"Pitt");
+  assert.equal(context.shortTeamName({_sportKey:"ncaab",homeSchool:"Michigan State"},"home"),"Michigan State");
+  assert.equal(context.shortTeamName({_sportKey:"nhl",home:"Pittsburgh Penguins"},"home"),"Pens");
+  assert.equal(context.shortTeamName({_sportKey:"nhl",home:"Detroit Red Wings",homeNickname:"Red Wings"},"home"),"Red Wings");
   context.getViewingSourceDisplay=()=>({channel:"245 / 246",label:"DIRECTV"});
   assert.match(context.renderCompactGame(game,[],new Set()),/>245<\/span><span class="compact-channel-number">246<\/span>/);
   assert.match(html,/<article>Full card<\/article>/);

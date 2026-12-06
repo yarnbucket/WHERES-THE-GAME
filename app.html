@@ -1049,6 +1049,16 @@
 .bottom-nav.directv-guide-nav{grid-template-columns:minmax(0,1fr)}
 .directv-guide-nav .directv-guide-footer{margin:0}
 .directv-guide-footer:focus-visible{outline:2px solid #ffd174;outline-offset:3px}
+.game-card .card-top .game-time,.game-card .card-top .game-network{font-size:clamp(15px,4.5vw,24px)!important;color:#fff!important;font-weight:900!important}
+.game-card .card-top .game-time{white-space:nowrap;padding-left:10px!important}
+.game-card .card-top .game-network{min-width:0;overflow-wrap:anywhere;text-align:center!important}
+.game-card .card-top{background:linear-gradient(90deg,#063b68,#071e36)!important}
+.game-card .team-home{grid-template-columns:minmax(0,1fr) auto!important;text-align:right}
+.game-card .team-home .team-mark{grid-column:2;grid-row:1}
+.game-card .team-home .team-copy{grid-column:1;grid-row:1}
+.game-card-footer{display:flex;align-items:center;flex-wrap:wrap;border-top:1px solid #294e69}
+.game-card .game-card-footer .game-sport{flex:0 1 auto!important}
+.game-card .game-card-footer .game-venue{border:0!important}
 </style>
 </head>
 <body>
@@ -3224,13 +3234,23 @@ function refreshWhatsOnDisplay(){
   }
 }
 
-function compactTeamName(game,side){
+function shortTeamName(game,side){
   const name=game[side];
-  if(!isCollegeSport(game._sportKey))return name;
+  if(!isCollegeSport(game._sportKey)){
+    const aliases={"Pittsburgh Penguins":"Pens","Philadelphia Flyers":"Flyers","Montreal Canadiens":"Habs","Toronto Maple Leafs":"Leafs","Pittsburgh Pirates":"Bucs","Los Angeles Lakers":"Lakers","Philadelphia 76ers":"Sixers","New York Yankees":"Yankees","Pittsburgh Steelers":"Steelers","Detroit Red Wings":"Red Wings","San Francisco 49ers":"49ers","New York Giants":"Giants"};
+    return aliases[name]||game[side+"Nickname"]||name;
+  }
   const school=game[side+"School"]||name;
   if(/^(west virginia(?: mountaineers)?|wvu)$/i.test(school))return "WVU";
   if(/^(pittsburgh(?: panthers)?|pitt)$/i.test(school))return "Pitt";
   return school;
+}
+
+function teamLocation(game,side){
+  const name=game[side];
+  const nickname=game[side+"Nickname"]||shortTeamName(game,side);
+  if(game[side+"School"])return game[side+"School"];
+  return name.endsWith(" "+nickname)?name.slice(0,-nickname.length-1):"";
 }
 
 function compactChannelNumbers(source,channel){
@@ -3254,7 +3274,7 @@ function renderCompactGame(game,conflicts,openGames){
     :escapeHtml(channel);
   const sport=sportLabels[game._sportKey]||game.sport||"Sports";
   const matchup=game.away&&game.home
-    ?`<span class="compact-team"><span class="team-mark">${teamBadge(game,"away")}</span><span>${escapeHtml(compactTeamName(game,"away"))}</span></span><span aria-hidden="true">@</span><span class="compact-team"><span class="team-mark">${teamBadge(game,"home")}</span><span>${escapeHtml(compactTeamName(game,"home"))}</span></span>`
+    ?`<span class="compact-team"><span class="team-mark">${teamBadge(game,"away")}</span><span>${escapeHtml(shortTeamName(game,"away"))}</span></span><span aria-hidden="true">@</span><span class="compact-team"><span class="team-mark">${teamBadge(game,"home")}</span><span>${escapeHtml(shortTeamName(game,"home"))}</span></span>`
     :escapeHtml(game.name||"Event");
   return `<details class="compact-game" data-compact-game="${key}"${openGames.has(key)?" open":""}>
     <summary>
@@ -3527,11 +3547,6 @@ function teamBadge(game,side){
   if(typeof url!=="string" || !/^https:\/\/(?:a|a[0-9]+)\.espncdn\.com\//i.test(url))return initials;
   return `<span aria-hidden="true">${initials}</span><img class="team-logo" src="${escapeHtml(url)}" alt="" loading="lazy" decoding="async" onload="this.previousElementSibling.hidden=true;this.style.visibility='visible'" onerror="this.previousElementSibling.hidden=false;this.remove()">`;
 }
-function teamParts(name){
-  const words=String(name||"").trim().split(/\s+/).filter(Boolean);
-  if(words.length<=1)return {small:"",big:name||"TBD"};
-  return {small:words.slice(0,-1).join(" "),big:words[words.length-1]};
-}
 function readableTextColor(hex){
   const value=normalizeTeamColor(hex);if(!value)return "#FFFFFF";
   const [r,g,b]=[1,3,5].map(i=>parseInt(value.slice(i,i+2),16));
@@ -3571,16 +3586,15 @@ function renderGame(game,conflictKeys){
 
   let main;
   if(hasTeams){
-    const away=teamParts(game.away),home=teamParts(game.home);
     main=`<div class="matchup">
       <div class="team team-away">
         <div class="team-mark">${teamBadge(game,"away")}</div>
-        <div class="team-copy"><span>${teamRank(game,"away")?`<b class="team-rank">#${teamRank(game,"away")}</b>`:""}${away.small}</span><strong>${away.big}</strong>${showScore?`<b class="live-team-score">${awayScore}</b>`:""}</div>
+        <div class="team-copy"><span>${teamRank(game,"away")?`<b class="team-rank">#${teamRank(game,"away")}</b>`:""}${escapeHtml(teamLocation(game,"away"))}</span><strong>${escapeHtml(shortTeamName(game,"away"))}</strong>${showScore?`<b class="live-team-score">${awayScore}</b>`:""}</div>
       </div>
       <div class="at-mark">@</div>
       <div class="team team-home">
         <div class="team-mark">${teamBadge(game,"home")}</div>
-        <div class="team-copy"><span>${teamRank(game,"home")?`<b class="team-rank">#${teamRank(game,"home")}</b>`:""}${home.small}</span><strong>${home.big}</strong>${showScore?`<b class="live-team-score">${homeScore}</b>`:""}</div>
+        <div class="team-copy"><span>${teamRank(game,"home")?`<b class="team-rank">#${teamRank(game,"home")}</b>`:""}${escapeHtml(teamLocation(game,"home"))}</span><strong>${escapeHtml(shortTeamName(game,"home"))}</strong>${showScore?`<b class="live-team-score">${homeScore}</b>`:""}</div>
       </div>
     </div>`;
   }else{
@@ -3591,24 +3605,23 @@ function renderGame(game,conflictKeys){
   return `<article class="game-card${teamPalette?" loved-team-colors":""}" data-game-key="${gameKey}"${themeStyle}>
     <div class="card-main">
       <div class="card-top">
-        <span class="game-sport">${sportLine}</span>
+        <strong class="game-time">${formatTime(game.startTime)}</strong>
+        <span class="game-network">${escapeHtml(network)}</span>
         ${live?'<span class="game-live-badge">LIVE</span>':""}
         <button class="favorite ${favorite?"active":""}" data-game-key="${gameKey}" aria-label="Favorite">${favorite?"★":"☆"}</button>
       </div>
       ${main}
-      <div class="game-meta">
-        <strong class="game-time">${formatTime(game.startTime)}</strong>
-        <span class="meta-dot">•</span>
-        <span class="game-network">${network}</span>
-      </div>
-      ${renderStreamingBadges(game)}
-      ${venue?`<div class="game-venue"><span class="venue-glyph">◉</span>${venue}</div>`:""}
     </div>
     <div class="directv-box">
       <div class="directv-label">${d.label}</div>
       <div class="directv-channel" data-long-source="${String(d.channel||'').length>12 || /[A-Za-z].*[A-Za-z].*[A-Za-z]/.test(String(d.channel||'')) ? 'true' : 'false'}">${d.channel}</div>
       <div class="directv-note">${d.note}</div>
     </div>
+    <div class="game-card-footer">
+      <span class="game-sport">${sportLine}</span>
+      ${venue?`<div class="game-venue"><span class="venue-glyph">◉</span>${escapeHtml(venue)}</div>`:""}
+    </div>
+    ${renderStreamingBadges(game)}
   </article>`
 }
 function googleGameSearch(game){
