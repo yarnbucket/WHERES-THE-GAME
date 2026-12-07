@@ -163,6 +163,14 @@ test("at 2 PM What's On counts exactly the televised games it displays",()=>{
   context.renderWhatsOn([...streams,abc,espn]);
   assert.equal(context.remainingGameCount(),2);
   assert.doesNotMatch(gamesList.innerHTML,/<details /);
+  context.selectedViewingMode="standard";
+  context.whatsOnView="compact";
+  context.renderWhatsOn([streams[2],streams[3],{...streams[4],startTime:"2026-12-05T17:00:00-05:00"}]);
+  assert.equal((gamesList.innerHTML.match(/class="espn-group-summary"/g)||[]).length,2);
+  assert.match(gamesList.innerHTML,/ESPN\+<small>2 games<\/small>/);
+  assert.match(gamesList.innerHTML,/ESPN\+<small>1 game<\/small>/);
+  assert.match(gamesList.innerHTML,/class="compact-time">3 PM<\/span>/);
+
 
 });
 
