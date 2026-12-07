@@ -1087,6 +1087,15 @@
 .game-card .game-card-footer .game-sport{flex:0 1 auto!important}
 .game-card .game-card-footer .game-venue{border:0!important}
 .compact-basketball-division{display:block;font-size:8px;letter-spacing:0;text-align:center;margin-top:2px}
+@media(min-width:960px) and (pointer:fine){
+  .games.compact-schedule{max-width:none;--compact-columns:7rem minmax(0,1fr) 5rem}
+  .compact-game>summary,.espn-group-summary{min-height:52px;padding-inline:12px;gap:10px}
+  .compact-time,.compact-matchup,.compact-team,.compact-team .compact-long-name{font-size:15px}
+  .compact-team .team-mark{width:24px;height:24px}
+  .espn-group-summary .sport-badge,.espn-group-source{font-size:14px}
+  .app:has(.compact-schedule){padding-bottom:16px}
+  .bottom-nav.directv-guide-nav{position:static;transform:none;margin:0 auto 18px}
+}
 </style>
 </head>
 <body>
