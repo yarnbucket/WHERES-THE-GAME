@@ -121,13 +121,14 @@ test("WTG exposes an installable PWA shell",()=>{
 
 test("at 2 PM What's On counts exactly the televised games it displays",()=>{
   const clock=new Date("2026-12-05T14:00:00-05:00");
-  const gamesList={innerHTML:"",querySelectorAll:()=>[],querySelector(){
-    const count=this.innerHTML.match(/class="whats-count">(\d+)</);
+  const gamesList={innerHTML:"",querySelectorAll:()=>[],querySelector(selector){
+    if(selector!==".whats-count")return null;
+    const count=this.innerHTML.match(/class="whats-count"(?: hidden)?>(\d+)</);
     return count?{textContent:count[1]}:null;
   }};
   const context={getCurrentServerTime:()=>clock,gamesList,
     selectedSport:"whats-on",scheduleView:"today",favoritesOnly:false,
-    selectedViewingMode:"standard",scheduleTitle:{},whatsOnSort:"time",whatsOnView:"cards",
+    selectedViewingMode:"standard",scheduleTitle:{},whatsOnSort:"time",whatsOnView:"cards",showEspnPlus:true,
     filterGamesBySearch:games=>games,isTelevisedGame:game=>game.tv,
     renderGame:game=>`<article>${game.id}</article>`,directvNationalConflictKeys:()=>[],
     getGameSearchQuery:()=>"",document:{getElementById:()=>({addEventListener(){}})},
@@ -159,6 +160,13 @@ test("at 2 PM What's On counts exactly the televised games it displays",()=>{
   context.renderWhatsOn([...streams,abc,espn]);
   assert.equal(context.remainingGameCount(),4);
   assert.match(gamesList.innerHTML,/13 games/);
+  context.showEspnPlus=false;
+  context.renderWhatsOn([...streams,abc,espn]);
+  assert.equal(context.remainingGameCount(),2);
+  assert.doesNotMatch(gamesList.innerHTML,/<details /);
+  assert.match(gamesList.innerHTML,/ESPN\+ OFF/);
+  assert.match(gamesList.innerHTML,/>CH<\/span>/);
+  context.showEspnPlus=true;
   context.selectedViewingMode="national";
   context.renderWhatsOn([...streams,abc,espn]);
   assert.equal(context.remainingGameCount(),2);

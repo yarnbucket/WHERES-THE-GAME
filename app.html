@@ -1101,6 +1101,9 @@
 :root[data-wtg-layout="phone"] .bottom-nav.directv-guide-nav{max-width:440px}
 
 #soccerTvReference[hidden]{display:none}
+.espn-visibility{margin-inline-start:auto;min-height:40px;border:1px solid #546e82;border-radius:999px;padding:4px 9px;white-space:nowrap;background:#0b2133;color:#c2d4e1;font-size:12px;font-weight:800;cursor:pointer}
+.espn-visibility[aria-pressed="true"]{border-color:#ffd174;color:#ffd174}
+.whats-channel-heading{min-width:3.5rem;text-align:right;padding-right:6px;color:#ffd174;font-size:12px;font-weight:800}
 </style>
 </head>
 <body>
@@ -3269,6 +3272,7 @@ function sportBadge(key,label,compact=false){
   const division=key==="ncaab"?"MEN":key==="ncaaw"?"WOMEN":"";
   return `<b class="sport-badge accent-${accent}"><i aria-hidden="true">${icon}</i> <span class="sport-badge-label">${escapeHtml(name)}</span>${compact&&division?`<small class="compact-basketball-division" aria-hidden="true">${division}</small>`:""}</b>`;
 }
+let showEspnPlus=localStorage.getItem("wtg-show-espn-plus")!=="off";
 let whatsOnView=localStorage.getItem("wtg-whats-on-view")==="cards"?"cards":"compact";
 
 const layoutSetting=document.getElementById("wtgLayoutSetting");
@@ -3382,7 +3386,7 @@ function renderWhatsOn(games){
   const groups=new Map(),rows=[],cards=[];
   for(const game of sorted){
     const televised=isTelevisedGame(game);
-    if(!televised && (selectedViewingMode!=="standard" || !isEspnPlusOnly(game)))continue;
+    if(!televised && (selectedViewingMode!=="standard" || !showEspnPlus || !isEspnPlusOnly(game)))continue;
     if(televised || isFavorite(game) || profileAffinity(game).love){
       cards.push(game);
       rows.push({game});
@@ -3415,7 +3419,13 @@ function renderWhatsOn(games){
     return `<details class="espn-group" data-espn-group="${escapeHtml(row.key)}"${openGroups.has(row.key)?" open":""}>${summary}${choices}</details>`;
   }).join("");
   const empty=getGameSearchQuery()?`No games match "${escapeHtml(gameSearchInput.value.trim())}" for this date.`:"No games found for this date.";
-  gamesList.innerHTML=`<section class="whats-section"><div class="whats-section-head"><h3>${selectedViewingMode==="standard"?"Game schedule":"Televised Games"}${whatsOnView==="compact"?" (ET)":""}</h3><span class="whats-count">${cards.length}</span></div>${rows.length?`<div class="games${whatsOnView==="compact"?" compact-schedule":""}">${body}</div>`:`<div class="whats-empty">${empty}</div>`}</section>`;
+  gamesList.innerHTML=`<section class="whats-section"><div class="whats-section-head"><h3>${selectedViewingMode==="standard"?"Game schedule":"Televised Games"}${whatsOnView==="compact"?" (ET)":""}</h3>${selectedViewingMode==="standard"?`<button type="button" class="espn-visibility" aria-label="Show ESPN+ games" aria-pressed="${showEspnPlus}">ESPN+ ${showEspnPlus?"ON":"OFF"}</button>`:""}<span class="whats-channel-heading" title="Channel">CH</span><span class="whats-count" hidden>${cards.length}</span></div>${rows.length?`<div class="games${whatsOnView==="compact"?" compact-schedule":""}">${body}</div>`:`<div class="whats-empty">${empty}</div>`}</section>`;
+  gamesList.querySelector(".espn-visibility")?.addEventListener("click",()=>{
+    showEspnPlus=!showEspnPlus;
+    localStorage.setItem("wtg-show-espn-plus",showEspnPlus?"on":"off");
+    renderWhatsOn(currentGames);
+    gamesList.querySelector(".espn-visibility")?.focus();
+  });
   scheduleTitle.textContent=`${selectedViewingMode==="standard"?"":VIEWING_MODES[selectedViewingMode].label+" \u2022 "}What's On (${cards.length})`;
   if(getGameSearchQuery()){
     scheduleTitle.textContent=`What's On • SEARCH (${cards.length})`;
