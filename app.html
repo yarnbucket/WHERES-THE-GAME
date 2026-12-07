@@ -1118,6 +1118,13 @@
 .card-love-teams{display:flex;flex-wrap:wrap;gap:6px;padding:6px 8px}
 .love-team-button{min-height:36px;padding:4px 9px;border:1px solid #496b87;border-radius:999px;background:#0b2133;color:#fff;font:inherit;font-size:12px;font-weight:750;cursor:pointer}
 .love-team-button[aria-pressed="true"]{border-color:#ff92a9;color:#ffb7c7}
+.app .date-row{grid-template-columns:46px minmax(0,1fr) 46px}
+.date-row .date-label{min-height:44px;background:transparent;border:0;color:inherit;cursor:pointer}
+.schedule-date-dialog{width:min(90vw,360px);box-sizing:border-box;background:#0b2133;color:#fff;border:1px solid #39769c;border-radius:14px;padding:16px;color-scheme:dark}
+.schedule-date-dialog::backdrop{background:#000a}
+.schedule-date-dialog input{display:block;margin:8px 0 12px;padding:8px;font:inherit}
+.schedule-date-actions{display:flex;gap:8px;flex-wrap:wrap}
+.schedule-date-actions button{min-height:40px;padding:6px 10px;border:1px solid #39769c;border-radius:6px;background:#102d43;color:#fff;cursor:pointer}
 </style>
 </head>
 <body>
@@ -1150,7 +1157,7 @@
   <div class="pro-filter-strip" id="proFilterStrip" aria-label="Professional sports filters" hidden></div>
 
   <div class="date-row">
-    <button class="navbtn" id="prevDay">‹</button><div class="date-label" id="dateLabel"></div><button class="navbtn" id="nextDay">›</button><button class="todaybtn" id="todayBtn">Today</button>
+    <button class="navbtn" id="prevDay">‹</button><button type="button" class="date-label" id="dateLabel" aria-haspopup="dialog"></button><button class="navbtn" id="nextDay">›</button>
   </div>
   <div class="date-meta" id="dateMeta"><strong id="currentTime">--:-- ET</strong> &nbsp;•&nbsp; <span id="remainingGames">Remaining games: --</span></div>
   <div class="schedule-view-toggle" id="scheduleViewToggle"><button type="button" data-schedule-view="today" class="active">TODAY</button><button type="button" data-schedule-view="week">MY WEEK</button></div>
@@ -1160,6 +1167,18 @@
   <main class="games" id="gamesList"></main>
   <a class="directv-guide-footer" id="soccerTvReference" href="https://www.livesoccertv.com/schedules/" target="_blank" rel="noopener noreferrer" hidden>Live Soccer TV · Broadcast reference</a>
 </div>
+
+<dialog id="scheduleDateDialog" class="schedule-date-dialog" aria-labelledby="scheduleDateTitle">
+  <form id="scheduleDateForm">
+    <h2 id="scheduleDateTitle">Choose a date</h2>
+    <label>Schedule date (ET) <input id="scheduleDateInput" type="date" required></label>
+    <div class="schedule-date-actions">
+      <button type="button" id="todayBtn">Today</button>
+      <button type="button" id="scheduleDateCancel">Cancel</button>
+      <button type="submit">Show schedule</button>
+    </div>
+  </form>
+</dialog>
 
 <div class="settings-backdrop" id="settingsBackdrop" aria-hidden="true">
   <section class="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
@@ -2197,13 +2216,13 @@ function toApiDate(date){
   return `${year}${month}${day}`;
 }
 
-function formatDate(date){
+function formatDate(date,includeYear=true){
   return new Intl.DateTimeFormat("en-US",{
     timeZone:EASTERN_TZ,
     weekday:"short",
     month:"short",
     day:"numeric",
-    year:"numeric"
+    ...(includeYear?{year:"numeric"}:{})
   }).format(date);
 }
 
@@ -3546,7 +3565,7 @@ async function updateWhatsOn(thisLoad,background){
     lastWhatsOnClock=0;
     currentGames=[];
     favoritesOnly=false;
-    dateLabel.textContent=formatDate(selectedDate);
+    dateLabel.textContent=formatDate(selectedDate,false);
     scheduleTitle.textContent="What's On";
     gamesList.innerHTML="";
     showScheduleProgress("Waking sports server…");
@@ -3839,7 +3858,7 @@ async function loadLoveWeek(){
 async function loadGames(){
   if(scheduleView==="week")return loadLoveWeek();
   if(selectedSport==="whats-on"){updateDateMeta();return loadWhatsOn()}
-  favoritesOnly=false;updateDateMeta();dateLabel.textContent=formatDate(selectedDate);scheduleTitle.textContent=`${sportLabels[selectedSport]} Games`;gamesList.innerHTML="";const sportMeta=SPORT_CATALOG.find(s=>s.id===selectedSport);if(!sportMeta?.live){
+  favoritesOnly=false;updateDateMeta();dateLabel.textContent=formatDate(selectedDate,false);scheduleTitle.textContent=`${sportLabels[selectedSport]} Games`;gamesList.innerHTML="";const sportMeta=SPORT_CATALOG.find(s=>s.id===selectedSport);if(!sportMeta?.live){
   if(sportMeta?.sourceUrl){
     hideStatus();
     gamesList.innerHTML=`<article class="game-card"><div class="game-info"><div class="game-title-row"><h3 class="game-name">${sportMeta.label}</h3></div><p class="game-network">Live in-app schedule feed is not connected yet.</p><p class="game-venue">Use the verified source below for current schedule information.</p><p style="margin-top:14px"><a href="${sportMeta.sourceUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:10px 14px;border-radius:10px;background:#111827;color:#fff;text-decoration:none;font-weight:700">${sportMeta.sourceLabel||"Open Official Schedule"} ↗</a></p></div></article>`;
@@ -3949,9 +3968,34 @@ viewingModeOptions?.addEventListener("click",e=>{
 document.getElementById("showAllSports").addEventListener("click",()=>{const ids=SPORT_CATALOG.map(s=>s.id);saveVisibleSportIds(ids);saveCurrentProfileSettings({visibleSports:ids});renderSportsSettings();renderSportTabs();loadGames()});
 document.getElementById("coreSportsOnly").addEventListener("click",()=>{const ids=["nfl","ncaaf","mlb","nhl","collegehockey","nba","ncaab","ncaaw","wnba","racing","golf","tennis","soccer","collegesoccer"];saveVisibleSportIds(ids);saveCurrentProfileSettings({visibleSports:ids});renderSportsSettings();renderSportTabs();if(selectedSport!=="whats-on"&&!getVisibleSportIds().includes(selectedSport))selectedSport="whats-on";loadGames()});
 scheduleViewToggle?.addEventListener("click",event=>{const button=event.target.closest("[data-schedule-view]");if(!button)return;if(button.dataset.scheduleView==="week")loadLoveWeek();else{setScheduleView("today");selectedDate=new Date();selectedSport="whats-on";renderSportTabs();loadGames()}});
-document.getElementById("prevDay").addEventListener("click",()=>{setScheduleView("today");selectedDate.setDate(selectedDate.getDate()-1);selectedDate=new Date(selectedDate);loadGames()});
-document.getElementById("nextDay").addEventListener("click",()=>{setScheduleView("today");selectedDate.setDate(selectedDate.getDate()+1);selectedDate=new Date(selectedDate);loadGames()});
-document.getElementById("todayBtn").addEventListener("click",()=>{setScheduleView("today");selectedDate=new Date();loadGames()});
+const scheduleDateDialog=document.getElementById("scheduleDateDialog");
+const scheduleDateInput=document.getElementById("scheduleDateInput");
+function selectScheduleDate(date){
+  if(scheduleDateDialog.open)scheduleDateDialog.close();
+  setScheduleView("today");
+  selectedDate=date;
+  loadGames();
+}
+function moveScheduleDate(days){
+  const day=toApiDate(selectedDate).replace(/^(\d{4})(\d{2})(\d{2})$/,"$1-$2-$3");
+  const date=new Date(day+"T17:00:00Z");
+  date.setUTCDate(date.getUTCDate()+days);
+  selectScheduleDate(date);
+}
+dateLabel.addEventListener("click",()=>{
+  scheduleDateInput.value=toApiDate(selectedDate).replace(/^(\d{4})(\d{2})(\d{2})$/,"$1-$2-$3");
+  scheduleDateDialog.showModal();
+  scheduleDateInput.focus();
+  try{scheduleDateInput.showPicker?.()}catch{}
+});
+document.getElementById("scheduleDateForm").addEventListener("submit",event=>{
+  event.preventDefault();
+  if(scheduleDateInput.value)selectScheduleDate(new Date(scheduleDateInput.value+"T17:00:00Z"));
+});
+document.getElementById("scheduleDateCancel").addEventListener("click",()=>scheduleDateDialog.close());
+document.getElementById("prevDay").addEventListener("click",()=>moveScheduleDate(-1));
+document.getElementById("nextDay").addEventListener("click",()=>moveScheduleDate(1));
+document.getElementById("todayBtn").addEventListener("click",()=>selectScheduleDate(new Date()));
 gamesList.addEventListener("click",event=>{
   const loveButton=event.target.closest("[data-love-side]");
   if(loveButton){
