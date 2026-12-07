@@ -15,7 +15,7 @@
   function priority(item,game){
     const type=clean(item?.type).toLowerCase();
     const nfl = game._sportKey === "nfl" || game.sport === "NFL";
-    if (nfl && /^abc$/i.test(clean(item.network))) return -2;
+    if (nfl && /^(abc|wtae)$/i.test(labelFromOption(item))) return -2;
     if (nfl && /^espn$/i.test(clean(item.network))) return -1;
     if(type==="national")return 0;
     if(type==="local"||type==="regional")return 1;
