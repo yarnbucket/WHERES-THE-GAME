@@ -608,7 +608,7 @@ router.get("/love-schedule",async(req,res)=>{
   const specs=parseLoveTeamSpecs(req.query.teams),providerKey=String(req.query.provider||"directv").toLowerCase().trim();
   if(!specs.length)return res.json({status:"ok",days:7,count:0,games:[]});
   try{
-    const now=Date.now(),end=now+7*24*60*60*1000,years=[new Date(now).getUTCFullYear(),new Date(end).getUTCFullYear()];
+    const now=Date.now(),end=now+7*24*60*60*1000,years=[new Date(now).getUTCFullYear(),new Date(end).getUTCFullYear(),new Date(end).getUTCFullYear()+1];
     const results=await Promise.allSettled(specs.flatMap(spec=>[...new Set(years)].map(async season=>{
       const data=await fetchTeamSchedule(spec.config,spec.id,season);
       return scheduleEvents(data).map(event=>({event,spec}));
