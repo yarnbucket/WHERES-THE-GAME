@@ -1104,6 +1104,7 @@
 .espn-visibility{margin-inline-start:auto;min-height:40px;border:1px solid #546e82;border-radius:999px;padding:4px 9px;white-space:nowrap;background:#0b2133;color:#c2d4e1;font-size:12px;font-weight:800;cursor:pointer}
 .espn-visibility[aria-pressed="true"]{border-color:#ffd174;color:#ffd174}
 .whats-channel-heading{min-width:3.5rem;text-align:right;padding-right:6px;color:#ffd174;font-size:18px;font-weight:800}
+.whats-schedule-sticky{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;margin-inline:0;padding:6px 4px;background:#071b2d;border-bottom:1px solid #294e69}
 </style>
 </head>
 <body>
@@ -3419,7 +3420,7 @@ function renderWhatsOn(games){
     return `<details class="espn-group" data-espn-group="${escapeHtml(row.key)}"${openGroups.has(row.key)?" open":""}>${summary}${choices}</details>`;
   }).join("");
   const empty=getGameSearchQuery()?`No games match "${escapeHtml(gameSearchInput.value.trim())}" for this date.`:"No games found for this date.";
-  gamesList.innerHTML=`<section class="whats-section"><div class="whats-section-head"><h3>${selectedViewingMode==="standard"?"Game schedule":"Televised Games"}${whatsOnView==="compact"?" (ET)":""}</h3>${selectedViewingMode==="standard"?`<button type="button" class="espn-visibility" aria-label="Show ESPN+ games" aria-pressed="${showEspnPlus}">ESPN+ ${showEspnPlus?"ON":"OFF"}</button>`:""}<span class="whats-channel-heading" title="Channel">CH</span><span class="whats-count" hidden>${cards.length}</span></div>${rows.length?`<div class="games${whatsOnView==="compact"?" compact-schedule":""}">${body}</div>`:`<div class="whats-empty">${empty}</div>`}</section>`;
+  gamesList.innerHTML=`<section class="whats-section"><div class="whats-section-head whats-schedule-sticky"><h3>${selectedViewingMode==="standard"?"Game schedule":"Televised Games"}${whatsOnView==="compact"?" (ET)":""}</h3>${selectedViewingMode==="standard"?`<button type="button" class="espn-visibility" aria-label="Show ESPN+ games" aria-pressed="${showEspnPlus}">ESPN+ ${showEspnPlus?"ON":"OFF"}</button>`:""}<span class="whats-channel-heading" title="Channel">CH</span><span class="whats-count" hidden>${cards.length}</span></div>${rows.length?`<div class="games${whatsOnView==="compact"?" compact-schedule":""}">${body}</div>`:`<div class="whats-empty">${empty}</div>`}</section>`;
   gamesList.querySelector(".espn-visibility")?.addEventListener("click",()=>{
     showEspnPlus=!showEspnPlus;
     localStorage.setItem("wtg-show-espn-plus",showEspnPlus?"on":"off");
