@@ -276,7 +276,7 @@ test("compact game shows the live score, provider channel and expandable card",(
     sportBadge:()=>"<b>Football</b>",teamBadge:(g,side)=>g[side+"Logo"],
     renderGame:()=>"<article>Full card</article>",formatTime:()=>"1:00 PM ET"
   });
-  for(const name of ["liveScore","shortTeamName","compactChannelNumbers","renderCompactGame"])vm.runInContext(functionSource(name),context);
+  for(const name of ["liveScore","shortTeamName","compactChannelNumbers","compactMatchupTeam","compactGolfTitle","renderCompactGame"])vm.runInContext(functionSource(name),context);
   const game={id:"test",live:true,_sportKey:"nfl",away:"49ers",home:"Giants",awayScore:7,homeScore:0,awayLogo:"SF",homeLogo:"NY"};
   const html=context.renderCompactGame(game,[],new Set(["test"]));
   assert.match(html,/data-compact-game="test" open/);
@@ -291,6 +291,10 @@ test("compact game shows the live score, provider channel and expandable card",(
   const compact = context.renderCompactGame(game,[],new Set());
   assert.match(compact,/>245<\/span>/);
   assert.doesNotMatch(compact,/>246<\/span>/);
+  const golf=context.renderCompactGame({_sportKey:"golf",away:"PGA TOUR",home:"PGA Tour Q-School presented by Korn Ferry",league:"PGA TOUR"},[],new Set());
+  assert.match(golf,/>Q-School<small>PGA TOUR<\/small>/);
+  assert.doesNotMatch(golf,/class="compact-team"/);
+  assert.match(context.compactMatchupTeam({_sportKey:"ncaab",away:"Northwestern",awaySchool:"Northwestern"},"away"),/>N’western<\/span>/);
   assert.match(html,/<article>Full card<\/article>/);
   assert.match(context.renderCompactGame({...game,live:false},[],new Set()),/class="compact-time">1:00 PM<\/span>/);
 });

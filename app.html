@@ -1040,7 +1040,11 @@
 .schedule-view-setting{margin:0 0 12px 6px;min-height:36px;padding:4px 8px;border-radius:6px;color:#f4faff;background:#0b2133}
 .compact-matchup,.compact-team{display:flex;align-items:center;gap:4px;min-width:0;font-size:12px;font-weight:750}
 .compact-team{flex:1;overflow:hidden}
-.compact-team>span:last-child{min-width:0;overflow-wrap:break-word;line-height:1.1}
+.compact-team>span:last-child{min-width:0;overflow-wrap:anywhere;line-height:1.15}
+.compact-team .compact-long-name{font-size:11px}
+.compact-golf-title{min-width:0;overflow-wrap:anywhere}
+.compact-golf-title small{display:block;color:#a9c0d3;font-size:10px}
+@media(max-width:360px){.compact-team .team-mark{width:14px;height:14px}}
 .compact-matchup .sport-badge{flex:none;padding:2px 3px;font-size:12px}
 .compact-matchup .sport-badge-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .compact-team .team-mark{position:relative;display:grid;place-items:center;flex:none;width:16px;height:16px;font-size:8px}
@@ -3270,6 +3274,19 @@ function compactChannelNumbers(source,channel){
   return parts.every(part=>/^\d+(?:-\d+)?$/.test(part))?parts:[];
 }
 
+function compactMatchupTeam(game,side){
+  const fullName=shortTeamName(game,side);
+  const name=fullName==="Northwestern"?"N’western":fullName;
+  const longWord=name.split(/\s+/).some(word=>word.length>=10);
+  return `<span class="compact-team"><span class="team-mark">${teamBadge(game,side)}</span><span class="${longWord?"compact-long-name":""}" title="${escapeHtml(fullName)}">${escapeHtml(name)}</span></span>`;
+}
+
+function compactGolfTitle(game){
+  const fullName=game.name||game.home||"Golf Tournament";
+  const title=fullName.replace(/^PGA TOUR\s+(?=Q[- ]School)/i,"").replace(/\s+presented by\s+.+$/i,"").replace(/^AfrAsia Bank\s+(?=Mauritius Open$)/i,"");
+  return `<span class="compact-golf-title" title="${escapeHtml(fullName)}">${escapeHtml(title)}${game.league?`<small>${escapeHtml(game.league)}</small>`:""}</span>`;
+}
+
 function renderCompactGame(game,conflicts,openGames){
   const key=escapeHtml(encodeURIComponent(gameIdentityKey(game)));
   const live=isLiveGame(game)&&!isCompletedGame(game);
@@ -3282,9 +3299,12 @@ function renderCompactGame(game,conflicts,openGames){
     ?numbers.slice(0,1).map(number=>`<span class="compact-channel-number${number.length>=4?" compact-channel-wide":""}">${escapeHtml(number)}</span>`).join("")
     :escapeHtml(channel);
   const sport=sportLabels[game._sportKey]||game.sport||"Sports";
-  const matchup=game.away&&game.home
-    ?`<span class="compact-team"><span class="team-mark">${teamBadge(game,"away")}</span><span>${escapeHtml(shortTeamName(game,"away"))}</span></span><span aria-hidden="true">@</span><span class="compact-team"><span class="team-mark">${teamBadge(game,"home")}</span><span>${escapeHtml(shortTeamName(game,"home"))}</span></span>`
-    :escapeHtml(game.name||"Event");
+  const golf=game._sportKey==="golf"||game.sport==="Golf";
+  const matchup=golf
+    ?compactGolfTitle(game)
+    :game.away&&game.home
+      ?`${compactMatchupTeam(game,"away")}<span aria-hidden="true">@</span>${compactMatchupTeam(game,"home")}`
+      :escapeHtml(game.name||"Event");
   return `<details class="compact-game" data-compact-game="${key}"${openGames.has(key)?" open":""}>
     <summary>
       <span class="compact-time">${live?`<b>LIVE</b>${score}`:escapeHtml(formatTime(game.startTime).replace(/\s+ET$/,""))}</span>
@@ -3582,7 +3602,7 @@ function renderGame(game,conflictKeys){
   const live=!isCompletedGame(game)&&isLiveGame(game);
   const awayScore=live?liveScore(game.awayScore):"",homeScore=live?liveScore(game.homeScore):"";
   const showScore=awayScore!==""&&homeScore!=="";
-  const hasTeams=game.away&&game.home;
+  const hasTeams=game._sportKey!=="golf"&&game.sport!=="Golf"&&game.away&&game.home;
   const baseSportLabel=sportLabels[game?._sportKey]||game.sport||sportLabels[selectedSport]||"Sports";
   const confirmedSource=Boolean((game.broadcast||game.network||"").trim())&&!/unavailable|tbd|not assigned/i.test(`${game.broadcast||game.network||""} ${d.channel||""}`);
   const shouldAlert=notificationPrefs.enabled&&affinity.love&&(!notificationPrefs.confirmedViewingOnly||confirmedSource);
@@ -3607,7 +3627,7 @@ function renderGame(game,conflictKeys){
       </div>
     </div>`;
   }else{
-    main=`<div class="event-title">${eventTitle}</div>`;
+    main=`<div class="event-title">${escapeHtml(eventTitle)}</div>`;
   }
 
   const themeStyle=teamPalette?` style="--team-primary:${teamPalette.primary};--team-secondary:${teamPalette.secondary};--team-text:${teamPalette.text};--team-mark-text:${teamPalette.markText}"`:"";
