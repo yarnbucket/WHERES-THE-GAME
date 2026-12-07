@@ -317,3 +317,25 @@ test("Pittsburgh numbers are reserved for verified regional NFL matchups",()=>{
   assert.equal(context.getPittsburghNflLocalChannel({...game,startTime:"2026-12-13T18:00:00Z"}).channel,"Check guide");
   assert.equal(context.getPittsburghNflLocalChannel({...game,broadcast:"NBC"}),null);
 });
+
+test("What's On retries only failed feeds and keeps the available games visible",async()=>{
+  const calls=[],frames=[];
+  const context={
+    whatsOnLoadGeneration:1,currentGames:[],selectedDate:new Date("2026-12-07"),
+    getVisibleSportIds:()=>["nfl","nhl"],SPORT_CATALOG:[{id:"nfl",live:true},{id:"nhl",live:true}],
+    toApiDate:()=>"20261207",filterGamesForViewingMode:games=>games,
+    document:{hidden:false,createElement:()=>({setAttribute(){}})},navigator:{onLine:true},
+    gamesList:{appendChild(){}},hideStatus(){},setTimeout:callback=>callback(),
+    renderWhatsOn:games=>frames.push(Array.from(games,game=>game.id)),
+    fetchSportGamesForWhatsOn:async sportKey=>{
+      calls.push(sportKey);
+      if(sportKey==="nhl"&&calls.length===2)return {sportKey,error:"timeout"};
+      return {sportKey,games:[{_sportKey:sportKey,id:sportKey}]};
+    }
+  };
+  vm.createContext(context);
+  vm.runInContext("async "+functionSource("updateWhatsOn"),context);
+  await context.updateWhatsOn(1,true);
+  assert.deepEqual(calls,["nfl","nhl","nhl"]);
+  assert.deepEqual(frames,[["nfl"],["nfl","nhl"]]);
+});

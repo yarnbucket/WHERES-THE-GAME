@@ -3435,9 +3435,12 @@ async function fetchSportGamesForWhatsOn(sportKey,date){
         return {games:[],serverTime:null,error:lastError,sportKey};
       }
       const data=await response.json();
+      if(data?.status==="error" || !Array.isArray(data?.games)){
+        return {games:[],serverTime:null,error:"Invalid schedule response",sportKey};
+      }
       return {
         serverTime:data.serverTime||null,
-        games:(Array.isArray(data.games)?data.games:[]).map(game=>({...game,_sportKey:sportKey})),
+        games:data.games.map(game=>({...game,_sportKey:sportKey})),
         sportKey
       };
     }catch(err){
@@ -3567,34 +3570,43 @@ async function updateWhatsOn(thisLoad,background){
   if(serverTime && !background)syncServerTime(serverTime);
 
   if(thisLoad!==whatsOnLoadGeneration)return;
-  currentGames=buildLoadedGames();
-  const modePrefix=selectedViewingMode==="standard"?"":`${VIEWING_MODES[selectedViewingMode].label} • `;
-  scheduleTitle.textContent=`${modePrefix}What's On (${currentGames.length})`;
-
-  if(currentGames.length){
+  const publishSchedule=(retrying=false)=>{
+    currentGames=buildLoadedGames();
     hideStatus();
     renderWhatsOn(currentGames);
+    if(!failed)return;
+    const notice=document.createElement("div");
+    notice.className="whats-empty";
+    notice.setAttribute("role","status");
+    notice.textContent=retrying
+      ?`Retrying ${failed} sports feed${failed===1?"":"s"}. Available games are shown above.`
+      :`${failed} sports feed${failed===1?" is":"s are"} still unavailable. WTG will check again automatically.`;
+    gamesList.appendChild(notice);
+  };
 
-    if(failed){
-      const notice=document.createElement("div");
-      notice.className="whats-empty";
-      notice.style.marginTop="10px";
-      notice.textContent=`Some sports feeds did not respond (${failed}). Some listings may be out of date.`;
-      gamesList.appendChild(notice);
+  publishSchedule(failed>0);
+  for(const delay of [5000,15000]){
+    if(!failed)break;
+    await new Promise(resolve=>setTimeout(resolve,delay));
+    if(thisLoad!==whatsOnLoadGeneration)return;
+    if(document.hidden||navigator.onLine===false)break;
+    const pending=results.map((result,index)=>result.error?index:-1).filter(index=>index>=0);
+    // Keep recovery traffic lower than the initial scan.
+    for(let i=0;i<pending.length;i+=2){
+      await Promise.all(pending.slice(i,i+2).map(async index=>{
+        const result=await fetchSportGamesForWhatsOn(results[index].sportKey,date);
+        if(thisLoad!==whatsOnLoadGeneration||result.error)return;
+        results[index]=result;
+        failed--;
+        publishSchedule(failed>0);
+      }));
+      if(thisLoad!==whatsOnLoadGeneration)return;
+      if(document.hidden||navigator.onLine===false)break;
     }
-  }else{
-    hideStatus();
-    const timedOut=failed>0;
-    gamesList.innerHTML=`<div class="whats-empty">${timedOut
-      ?`No games loaded successfully. ${failed} sport feed${failed===1?"":"s"} failed or timed out. Tap Today to retry.`
-      :selectedViewingMode==="national"
-        ?"No nationally televised linear-TV games were found for this date."
-        :selectedViewingMode==="local"
-          ?"No Pittsburgh / Tri-State local-team games were found for this date."
-          :"No live or upcoming televised/streaming games were found for this date."
-    }</div>`;
-    updateDateMeta();
+    if(document.hidden||navigator.onLine===false)break;
   }
+  if(failed)publishSchedule();
+
 }
 
 function teamMark(name){
