@@ -1096,6 +1096,7 @@
   .app:has(.compact-schedule){padding-bottom:16px}
   .bottom-nav.directv-guide-nav{position:static;transform:none;margin:0 auto 18px}
 }
+#soccerTvReference[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -1136,6 +1137,7 @@
   <div class="section-head"><h2 id="scheduleTitle">What's On</h2><div class="live-pill"><span class="pulse-dot"></span>LIVE & UPCOMING</div></div>
   <div id="status" class="status waking">Connecting to live sports service...</div>
   <main class="games" id="gamesList"></main>
+  <a class="directv-guide-footer" id="soccerTvReference" href="https://www.livesoccertv.com/schedules/" target="_blank" rel="noopener noreferrer" hidden>Live Soccer TV · Broadcast reference</a>
 </div>
 
 <div class="settings-backdrop" id="settingsBackdrop" aria-hidden="true">
@@ -2230,7 +2232,8 @@ function remainingGameCount(){
   }
   return remainingGames(currentGames).length;
 }
-function updateDateMeta(){currentTimeEl.textContent=formatCurrentEasternTime();remainingGamesEl.textContent=statusBox.matches(".schedule-progress")&&statusBox.style.display!=="none"?"Checking games…":`Remaining games: ${remainingGameCount()}`;updateProfileGameCounts()}
+const soccerTvReference=document.getElementById("soccerTvReference");
+function updateDateMeta(){soccerTvReference.hidden=selectedSport!=="soccer"||scheduleView!=="today"||favoritesOnly;currentTimeEl.textContent=formatCurrentEasternTime();remainingGamesEl.textContent=statusBox.matches(".schedule-progress")&&statusBox.style.display!=="none"?"Checking games…":`Remaining games: ${remainingGameCount()}`;updateProfileGameCounts()}
 function easternDateKey(date=new Date()){return new Intl.DateTimeFormat("en-CA",{timeZone:EASTERN_TZ,year:"numeric",month:"2-digit",day:"2-digit"}).format(date)}
 function getFavorites(){try{const raw=JSON.parse(localStorage.getItem("wtg-live-favorites")||"[]");if(!Array.isArray(raw))return[];const today=easternDateKey();const kept=raw.filter(item=>{const savedDay=item?._wtgFavoriteDay;if(savedDay)return savedDay===today;if(item?.startTime)return easternDateKey(new Date(item.startTime))===today;return false});if(kept.length!==raw.length)saveFavorites(kept);return kept}catch{return[]}}
 function saveFavorites(items){localStorage.setItem("wtg-live-favorites",JSON.stringify(items))}
