@@ -15,6 +15,11 @@ const CFL_TEAMS = {
   WPG: "Winnipeg Blue Bombers"
 };
 
+const CFL_NICKNAMES = {
+  BC: "Lions", CGY: "Stampeders", EDM: "Elks", HAM: "Tiger-Cats", MTL: "Alouettes",
+  OTT: "Redblacks", SSK: "Roughriders", TOR: "Argonauts", WPG: "Blue Bombers"
+};
+
 // Verified against the official CFL 2026 schedule PDF (Eastern Time).
 // This avoids the CFL website's client-rendered HTML, which Render can fetch
 // but cannot reliably parse into schedule rows.
@@ -74,6 +79,8 @@ function cflGamesForDate(date) {
     sourceUrl: "https://static.cfl.ca/wp-content/uploads/CFL-2026-Schedule-ET-.pdf",
     name: `${CFL_TEAMS[away]} at ${CFL_TEAMS[home]}`,
     away: CFL_TEAMS[away],
+    awayNickname: CFL_NICKNAMES[away],
+    homeNickname: CFL_NICKNAMES[home],
     home: CFL_TEAMS[home],
     awayTeamId: away,
     homeTeamId: home,
@@ -118,8 +125,10 @@ async function fetchUflGames(date) {
       leagueLabel: "UFL",
       source: "espn-scoreboard",
       name: event?.name ?? null,
+      awayLogo: away?.team?.logo || away?.team?.logos?.[0]?.href || null,
       awayNickname: away?.team?.name || away?.team?.abbreviation || null,
       awayScore: away?.score ?? null,
+      homeLogo: home?.team?.logo || home?.team?.logos?.[0]?.href || null,
       homeNickname: home?.team?.name || home?.team?.abbreviation || null,
       homeScore: home?.score ?? null,
       away: away?.team?.displayName ?? "Away",
