@@ -12,10 +12,13 @@
   const clean=value=>String(value??"").trim();
   const channelFromOption=item=>clean(item?.directvChannel||item?.channel);
   const labelFromOption=item=>clean(item?.network||item?.station||item?.source||item?.feed);
-  function priority(item){
+  function priority(item,game){
     const type=clean(item?.type).toLowerCase();
-    if(type==="local"||type==="regional")return 0;
-    if(type==="national")return 1;
+    const nfl = game._sportKey === "nfl" || game.sport === "NFL";
+    if (nfl && /^(abc|wtae)$/i.test(labelFromOption(item))) return -2;
+    if (nfl && /^espn$/i.test(clean(item.network))) return -1;
+    if(type==="national")return 0;
+    if(type==="local"||type==="regional")return 1;
     if(type==="streaming")return 2;
     if(type==="package")return 3;
     return 4;
@@ -28,7 +31,7 @@
       if(!channel)return;
       const type=clean(item?.type).toLowerCase();
       if(!["local","regional","national"].includes(type))return;
-      options.push({...item,_channel:channel,_label:labelFromOption(item),_priority:priority(item),_sourceOrder:sourceOrder});
+      options.push({...item,_channel:channel,_label:labelFromOption(item),_priority:priority(item,game),_sourceOrder:sourceOrder});
     };
     (Array.isArray(game?.directv)?game.directv:[]).forEach((item,index)=>add(item,index));
     (Array.isArray(game?.providerChannels)?game.providerChannels:[]).forEach((item,index)=>{
