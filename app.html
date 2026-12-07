@@ -1114,6 +1114,10 @@
 .whats-schedule-middle .espn-visibility{grid-column:3;justify-self:end;font-size:clamp(8px,2.5vw,12px);padding-inline:4px;margin:0}
 .whats-compact-section .whats-channel-heading{min-width:0;padding:0}
 :root[data-wtg-layout="desktop"] .whats-compact-section .whats-schedule-sticky{padding-inline:13px;gap:10px}
+.compact-game.compact-love{border-color:var(--compact-love-secondary);background:color-mix(in srgb,var(--compact-love-primary) 30%,#071624);box-shadow:inset 3px 0 var(--compact-love-secondary)}
+.card-love-teams{display:flex;flex-wrap:wrap;gap:6px;padding:6px 8px}
+.love-team-button{min-height:36px;padding:4px 9px;border:1px solid #496b87;border-radius:999px;background:#0b2133;color:#fff;font:inherit;font-size:12px;font-weight:750;cursor:pointer}
+.love-team-button[aria-pressed="true"]{border-color:#ff92a9;color:#ffb7c7}
 </style>
 </head>
 <body>
@@ -1213,7 +1217,7 @@
       <div class="favorite-sports-grid" id="favoriteSportsGrid"></div>
     </div></details>
 
-    <details class="settings-fold"><summary><span>GAME CARD COLORS</span><span class="settings-count" id="cardThemeSummary">DEFAULT</span></summary><div class="settings-fold-body"><p class="settings-copy">Use the standard WTG layout or apply verified colors from the LOVE team in each matchup.</p><div class="provider-options" id="cardThemeOptions"><button type="button" data-card-theme="default">DEFAULT</button><button type="button" data-card-theme="loved">LOVED TEAM COLORS</button></div></div></details>
+    <details class="settings-fold"><summary><span>GAME CARD COLORS</span><span class="settings-count" id="cardThemeSummary">LOVED TEAM COLORS</span></summary><div class="settings-fold-body"><p class="settings-copy">Use the standard WTG layout or apply verified colors from the LOVE team in each matchup.</p><div class="provider-options" id="cardThemeOptions"><button type="button" data-card-theme="off">TURN OFF</button><button type="button" data-card-theme="loved">LOVED TEAM COLORS</button></div></div></details>
 
     <div class="settings-divider"></div>
     <div class="viewing-mode-settings-block">
@@ -1346,7 +1350,7 @@ function currentProfileDefaults(){
     provider:PROFILE_PROVIDERS.has(localStorage.getItem(PROVIDER_PREFS_KEY))?localStorage.getItem(PROVIDER_PREFS_KEY):"directv",
     viewingMode:PROFILE_VIEWING_MODES.has(localStorage.getItem(VIEWING_MODE_PREFS_KEY))?localStorage.getItem(VIEWING_MODE_PREFS_KEY):"standard",
     visibleSports:Array.isArray(visibleSports)?visibleSports.filter(id=>SPORT_CATALOG.some(s=>s.id===id)):SPORT_CATALOG.filter(s=>s.defaultOn).map(s=>s.id),
-    cardTheme:"default",teamPalettes:{},
+    cardTheme:"loved",teamPalettes:{},
     notifications:{enabled:false,confirmedViewingOnly:true,rivalryAlerts:true}
   };
 }
@@ -1362,7 +1366,7 @@ function normalizeProfile(profile,name){
     provider:PROFILE_PROVIDERS.has(profile?.provider)?profile.provider:defaults.provider,
     viewingMode:PROFILE_VIEWING_MODES.has(profile?.viewingMode)?profile.viewingMode:defaults.viewingMode,
     visibleSports:Array.isArray(profile?.visibleSports)?profile.visibleSports.filter(id=>SPORT_CATALOG.some(s=>s.id===id)):defaults.visibleSports,
-    cardTheme:profile?.cardTheme==="loved"?"loved":"default",
+    cardTheme:profile?.cardTheme==="off"?"off":"loved",
     teamPalettes:profile?.teamPalettes&&typeof profile.teamPalettes==="object"?profile.teamPalettes:{},
     notifications:{
       enabled:notifications.enabled===true,
@@ -1430,7 +1434,7 @@ function saveActiveProfile(profile){
     provider:PROFILE_PROVIDERS.has(profile.provider)?profile.provider:"directv",
     viewingMode:PROFILE_VIEWING_MODES.has(profile.viewingMode)?profile.viewingMode:"standard",
     visibleSports:[...new Set((profile.visibleSports||[]).filter(id=>SPORT_CATALOG.some(s=>s.id===id)))],
-    cardTheme:profile.cardTheme==="loved"?"loved":"default",
+    cardTheme:profile.cardTheme==="off"?"off":"loved",
     teamPalettes:profile.teamPalettes&&typeof profile.teamPalettes==="object"?profile.teamPalettes:{},
     notifications:{
       enabled:profile.notifications?.enabled===true,
@@ -1446,7 +1450,7 @@ function createProfile(name){
   if(!cleaned)return false;
   const profiles=readProfiles();
   if(profiles[cleaned])return false;
-  profiles[cleaned]={name:cleaned,loveTeams:[],hateTeams:[],favoriteSports:[],provider:"directv",viewingMode:"standard",visibleSports:SPORT_CATALOG.filter(s=>s.defaultOn).map(s=>s.id),cardTheme:"default",teamPalettes:{},notifications:{enabled:false,confirmedViewingOnly:true,rivalryAlerts:true}};
+  profiles[cleaned]={name:cleaned,loveTeams:[],hateTeams:[],favoriteSports:[],provider:"directv",viewingMode:"standard",visibleSports:SPORT_CATALOG.filter(s=>s.defaultOn).map(s=>s.id),cardTheme:"loved",teamPalettes:{},notifications:{enabled:false,confirmedViewingOnly:true,rivalryAlerts:true}};
   writeProfiles(profiles);
   return cleaned;
 }
@@ -2043,7 +2047,7 @@ function renderProfileSettings(){
   if(teamPreferenceCount)teamPreferenceCount.textContent=String((p.loveTeams||[]).length+(p.hateTeams||[]).length);
   if(favoriteSportCount)favoriteSportCount.textContent=String((p.favoriteSports||[]).length);
   if(visibleSportCount)visibleSportCount.textContent=`${getVisibleSportIds().length} visible`;
-  if(cardThemeSummary)cardThemeSummary.textContent=p.cardTheme==="loved"?"LOVED TEAM COLORS":"DEFAULT";
+  if(cardThemeSummary)cardThemeSummary.textContent=p.cardTheme==="loved"?"LOVED TEAM COLORS":"OFF";
   cardThemeOptions?.querySelectorAll("[data-card-theme]").forEach(button=>button.classList.toggle("active",button.dataset.cardTheme===p.cardTheme));
   renderTeamPickerResults();
   updateProfileGameCounts();
@@ -2103,7 +2107,7 @@ async function hydrateLoveTeamPalettes(){
   saveActiveProfile({...latest,teamPalettes});renderProfileSettings();return true;
 }
 function normalizeTeamColor(value){const hex=String(value||"").replace(/^#/,"").trim();return /^[0-9a-f]{6}$/i.test(hex)?`#${hex.toUpperCase()}`:null}
-function setTeamPreference(team,type,checked){
+function setTeamPreference(team,type,checked,refresh=true){
   const teamData=typeof team==="string"?{name:team}:team;
   const teamName=teamData.name;
   const active=getActiveProfile();
@@ -2114,9 +2118,10 @@ function setTeamPreference(team,type,checked){
   if(checked)p[target].push(teamName);
   const primary=normalizeTeamColor(teamData.color),secondary=normalizeTeamColor(teamData.alternateColor);
   if(primary&&secondary)p.teamPalettes[key]={id:String(teamData.id||""),sportKey:teamData.sportKey||"",league:teamData.league||"",leagueKey:teamData.leagueKey||"",primary,secondary,logo:teamData.logo||""};
-  saveActiveProfile(p);renderProfileSettings();renderSportTabs();favoritesOnly?loadFavorites():loadGames();
+  saveActiveProfile(p);renderProfileSettings();renderSportTabs();
+  if(refresh)favoritesOnly?loadFavorites():loadGames();
 }
-function applyCardTheme(theme){saveCurrentProfileSettings({cardTheme:theme==="loved"?"loved":"default"});renderProfileSettings();favoritesOnly?loadFavorites():loadGames()}
+function applyCardTheme(theme){saveCurrentProfileSettings({cardTheme:theme==="off"?"off":"loved"});renderProfileSettings();favoritesOnly?loadFavorites():loadGames()}
 function saveProfileNotifications(){
   saveCurrentProfileSettings({notifications:{
     enabled:profileAlertsEnabled.checked,
@@ -3381,7 +3386,9 @@ function renderCompactGame(game,conflicts,openGames){
     :game.away&&game.home
       ?`${compactMatchupTeam(game,"away")}<span aria-hidden="true">@</span>${compactMatchupTeam(game,"home")}`
       :escapeHtml(game.name||"Event");
-  return `<details class="compact-game" data-compact-game="${key}"${openGames.has(key)?" open":""}>
+  const palette=lovedTeamCardPalette(game);
+  const colors=palette?` style="--compact-love-primary:${palette.primary};--compact-love-secondary:${palette.secondary}"`:"";
+  return `<details class="compact-game${palette?" compact-love":""}"${colors} data-compact-game="${key}"${openGames.has(key)?" open":""}>
     <summary>
       <span class="compact-time">${live?`<b>LIVE</b>${score}`:escapeHtml(formatTime(game.startTime).replace(/\s+ET$/,""))}</span>
       <span class="compact-matchup">${sportBadge(game._sportKey,sport,true)}${matchup}</span>
@@ -3697,6 +3704,15 @@ function liveScore(value){
   const score=value?.displayValue??value?.value??value;
   return /^(?:\d+(?:\.\d+)?)$/.test(String(score??"").trim())?String(score).trim():"";
 }
+function renderLoveTeamButtons(game){
+  const loved=(getActiveProfile().loveTeams||[]).map(normalizeTeamName);
+  return ["away","home"].map(side=>{
+    const name=game[side];
+    if(!name||name==="Away"||name==="Home")return "";
+    const active=loved.includes(normalizeTeamName(name));
+    return `<button type="button" class="love-team-button" data-love-side="${side}" aria-label="LOVE ${escapeHtml(name)}" aria-pressed="${active}"><span aria-hidden="true">${active?"♥":"♡"}</span> ${escapeHtml(shortTeamName(game,side))}</button>`;
+  }).join("");
+}
 function renderGame(game,conflictKeys){
   const d=getViewingSourceDisplay(game,conflictKeys),favorite=isFavorite(game),gameKey=encodeURIComponent(gameIdentityKey(game));
   const affinity=profileAffinity(game),notificationPrefs=getActiveProfile().notifications||{};
@@ -3748,6 +3764,7 @@ function renderGame(game,conflictKeys){
       <div class="directv-channel" data-long-source="${String(d.channel||'').length>12 || /[A-Za-z].*[A-Za-z].*[A-Za-z]/.test(String(d.channel||'')) ? 'true' : 'false'}">${d.channel}</div>
       <div class="directv-note">${d.note}</div>
     </div>
+    ${hasTeams?`<div class="card-love-teams">${renderLoveTeamButtons(game)}</div>`:""}
     <div class="game-card-footer">
       <span class="game-sport">${sportLine}</span>
       ${venue?`<div class="game-venue"><span class="venue-glyph">◉</span>${escapeHtml(venue)}</div>`:""}
@@ -3936,6 +3953,26 @@ document.getElementById("prevDay").addEventListener("click",()=>{setScheduleView
 document.getElementById("nextDay").addEventListener("click",()=>{setScheduleView("today");selectedDate.setDate(selectedDate.getDate()+1);selectedDate=new Date(selectedDate);loadGames()});
 document.getElementById("todayBtn").addEventListener("click",()=>{setScheduleView("today");selectedDate=new Date();loadGames()});
 gamesList.addEventListener("click",event=>{
+  const loveButton=event.target.closest("[data-love-side]");
+  if(loveButton){
+    const card=loveButton.closest(".game-card");
+    const key=decodeURIComponent(card?.dataset.gameKey||"");
+    const game=currentGames.find(item=>gameIdentityKey(item)===key);
+    const side=loveButton.dataset.loveSide;
+    if(!game||!["away","home"].includes(side)||!game[side])return;
+    const add=loveButton.getAttribute("aria-pressed")!=="true";
+    setTeamPreference(game[side],"love",add,false);
+    const redraw=()=>{
+      currentGames=currentGames.filter(profileAllowsGame);
+      rerenderForGameSearch();
+      const next=Array.from(gamesList.querySelectorAll(".game-card")).find(item=>item.dataset.gameKey===card.dataset.gameKey);
+      next?.querySelector(`[data-love-side="${side}"]`)?.focus({preventScroll:true});
+    };
+    if(scheduleView==="week")loadLoveWeek();
+    else redraw();
+    if(add)hydrateLoveTeamPalettes().then(changed=>{if(changed)rerenderForGameSearch()});
+    return;
+  }
   const favoriteButton=event.target.closest(".favorite,.espn-choice");
   if(favoriteButton){
     const key=decodeURIComponent(favoriteButton.dataset.gameKey||"");
