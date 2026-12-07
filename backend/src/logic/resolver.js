@@ -332,7 +332,7 @@ export function resolveSource(source) {
 
   const directvKey = findCaseInsensitive(
     DIRECTV_CHANNELS,
-    cleanSource
+    /^(?:nhl net|nhln)$/i.test(cleanSource) ? "NHL Network" : cleanSource
   );
 
   if (directvKey) {
