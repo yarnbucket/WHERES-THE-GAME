@@ -3835,25 +3835,28 @@ function loveScheduleSpecs(){
   }).map(team=>`${team.sportKey}:${team.leagueKey||team.sportKey}:${team.id}`);
 }
 function renderLoveWeek(games){
-  const filtered=sortByPreferences(filterGamesBySearch(games)),groups=new Map();
+  const filtered=sortWhatsOnGames(filterGamesBySearch(games),"time"),groups=new Map();
   for(const game of filtered){const key=easternDateKey(new Date(game.startTime));if(!groups.has(key))groups.set(key,[]);groups.get(key).push(game)}
   gamesList.innerHTML=[...groups.entries()].map(([,items])=>`<section class="whats-section"><div class="whats-section-head"><h3>${formatDate(new Date(items[0].startTime))}</h3><span class="whats-count">${items.length}</span></div><div class="games">${items.map(game=>renderGame(game,directvNationalConflictKeys(items))).join("")}</div></section>`).join("");
   scheduleTitle.textContent=getGameSearchQuery()?`My Week • SEARCH (${filtered.length})`:`My Week • ${filtered.length} LOVE Game${filtered.length===1?"":"s"}`;updateDateMeta();
 }
 async function loadLoveWeek(){
-  whatsOnLoadGeneration++;
+  const weekLoad=++whatsOnLoadGeneration;
   setScheduleView("week");favoritesOnly=false;
   document.getElementById("collegeFilterStrip").hidden=true;document.getElementById("proFilterStrip").hidden=true;
   dateLabel.textContent="Next 7 Days";gamesList.innerHTML="";setStatus("Loading your LOVE-team week…",true);
-  await hydrateLoveTeamPalettes();const specs=loveScheduleSpecs();
+  await hydrateLoveTeamPalettes();
+  if(weekLoad!==whatsOnLoadGeneration||scheduleView!=="week")return;
+  const specs=loveScheduleSpecs();
   if(!specs.length){currentGames=[];hideStatus();scheduleTitle.textContent="My Week • 0 LOVE Games";gamesList.innerHTML='<div class="whats-empty">Add a LOVE team in Settings to build your week.</div>';updateDateMeta();return}
   try{
     const response=await fetch(`${API_BASE}/resolve/love-schedule?teams=${encodeURIComponent(specs.join(","))}&provider=${encodeURIComponent(selectedProvider)}`,{cache:"no-store"});
     if(!response.ok)throw new Error(`HTTP ${response.status}`);const data=await response.json();
+    if(weekLoad!==whatsOnLoadGeneration||scheduleView!=="week")return;
     currentGames=filterGamesForViewingMode(activeOrFutureGames(Array.isArray(data.games)?data.games:[]));hideStatus();
     if(!currentGames.length){scheduleTitle.textContent="My Week • 0 LOVE Games";gamesList.innerHTML='<div class="whats-empty">No upcoming LOVE-team games were found in the next seven days.</div>';updateDateMeta();return}
     renderLoveWeek(currentGames);
-  }catch(error){console.error(error);setStatus("Could not load the LOVE-team week. Refresh in a moment.")}
+  }catch(error){if(weekLoad!==whatsOnLoadGeneration||scheduleView!=="week")return;console.error(error);setStatus("Could not load the LOVE-team week. Refresh in a moment.")}
 }
 async function loadGames(){
   if(scheduleView==="week")return loadLoveWeek();
