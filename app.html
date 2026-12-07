@@ -3279,7 +3279,7 @@ function renderCompactGame(game,conflicts,openGames){
   const channel=source.channel&&source.channel!=="—"?source.channel:(game.broadcast||game.network||"—");
   const numbers=compactChannelNumbers(source,channel);
   const channelText=numbers.length
-    ?numbers.map(number=>`<span class="compact-channel-number${number.length>=4?" compact-channel-wide":""}">${escapeHtml(number)}</span>`).join("")
+    ?numbers.slice(0,1).map(number=>`<span class="compact-channel-number${number.length>=4?" compact-channel-wide":""}">${escapeHtml(number)}</span>`).join("")
     :escapeHtml(channel);
   const sport=sportLabels[game._sportKey]||game.sport||"Sports";
   const matchup=game.away&&game.home
