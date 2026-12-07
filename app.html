@@ -1584,12 +1584,16 @@ const NETWORK_ALIASES=[
   ["CW",["THE CW","CW","WPNT","WPCW"]]
 ];
 
+function withoutStreamingNetworkAliases(network){
+  return withoutEspnPlus(network).replace(/\b(?:secn|sec network)\s*\+|\b(?:accnx|acc network extra)\b/gi," ");
+}
+
 function withoutEspnPlus(network){
   return network.replace(/\bespn\s*(?:\+|plus\b)/gi," ");
 }
 
 function normalizeNetworkKey(raw){
-  const s=withoutEspnPlus(String(raw||"")).toUpperCase().replace(/\s+/g," ").trim();
+  const s=withoutStreamingNetworkAliases(String(raw||"")).toUpperCase().replace(/\s+/g," ").trim();
   for(const [key,tokens] of NETWORK_ALIASES){
     if(tokens.some(t=>s.includes(t)))return key;
   }
@@ -1782,7 +1786,7 @@ function isNationalLinearTvGame(game){
   if(!network)return false;
 
   // ESPN+ must not satisfy the plain ESPN token by itself.
-  const cleaned=withoutEspnPlus(network)
+  const cleaned=withoutStreamingNetworkAliases(network)
     .replace(/apple tv\+?/g,"")
     .replace(/amazon prime video|prime video|amazon prime/g,"")
     .replace(/netflix|peacock|paramount\+|disney\+|hulu|nfl\+|mlb\.tv|mlb tv|nba league pass|nhl\.tv|nhl tv|dazn|hbo max/g,"");
@@ -2386,6 +2390,8 @@ const STREAMING_SERVICES=[
   {name:"Prime Video",tokens:["prime video","amazon prime"]},
   {name:"Peacock",tokens:["peacock"]},
   {name:"Paramount+",tokens:["paramount+","paramount plus"]},
+  {name:"SEC Network+",tokens:["secn+","sec network+"]},
+  {name:"ACC Network Extra",tokens:["accnx","acc network extra"]},
   {name:"ESPN+",tokens:["espn+","espn plus"]},
   {name:"Disney+",tokens:["disney+","disney plus"]},
   {name:"Hulu",tokens:["hulu"]},
@@ -2439,7 +2445,7 @@ function isStreamingOnlyGame(game){
   if(hasDirectvChannel(game))return false;
   const network=gameNetworkText(game);
   if(!network)return false;
-  const hasTv=TV_NETWORK_TOKENS.some(token=>network.includes(token));
+  const hasTv=TV_NETWORK_TOKENS.some(token=>withoutStreamingNetworkAliases(network).includes(token));
   const hasEspnTv=/\bespn\b/.test(withoutEspnPlus(network));
   if(hasTv||hasEspnTv)return false;
   return STREAMING_ONLY_TOKENS.some(token=>network.includes(token));
@@ -2449,7 +2455,7 @@ function isTelevisedGame(game){
   if(hasDirectvChannel(game))return true;
   const network=gameNetworkText(game);
   if(!network)return false;
-  const hasTv=TV_NETWORK_TOKENS.some(token=>network.includes(token));
+  const hasTv=TV_NETWORK_TOKENS.some(token=>withoutStreamingNetworkAliases(network).includes(token));
   const hasEspnTv=/\bespn\b/.test(withoutEspnPlus(network));
   return hasTv||hasEspnTv;
 }
