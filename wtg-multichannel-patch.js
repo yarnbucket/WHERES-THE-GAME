@@ -60,7 +60,8 @@
       ...base,
       channel:visible.map(item=>item._channel).join(" / "),
       note:visible.map(item=>item._label||"DIRECTV").join(" / "),
-      channels:visible.map(item=>({channel:item._channel,label:item._label||"DIRECTV"}))
+      channels:visible.map(item=>({channel:item._channel,label:item._label||"DIRECTV"})),
+      hiddenChannelCount:0
     };
   };
 
