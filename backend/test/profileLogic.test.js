@@ -288,7 +288,9 @@ test("compact game shows the live score, provider channel and expandable card",(
   assert.equal(context.shortTeamName({_sportKey:"nhl",home:"Pittsburgh Penguins"},"home"),"Pens");
   assert.equal(context.shortTeamName({_sportKey:"nhl",home:"Detroit Red Wings",homeNickname:"Red Wings"},"home"),"Red Wings");
   context.getViewingSourceDisplay=()=>({channel:"245 / 246",label:"DIRECTV"});
-  assert.match(context.renderCompactGame(game,[],new Set()),/>245<\/span><span class="compact-channel-number">246<\/span>/);
+  const compact = context.renderCompactGame(game,[],new Set());
+  assert.match(compact,/>245<\/span>/);
+  assert.doesNotMatch(compact,/>246<\/span>/);
   assert.match(html,/<article>Full card<\/article>/);
   assert.match(context.renderCompactGame({...game,live:false},[],new Set()),/class="compact-time">1:00 PM<\/span>/);
 });
