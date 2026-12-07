@@ -1087,15 +1087,19 @@
 .game-card .game-card-footer .game-sport{flex:0 1 auto!important}
 .game-card .game-card-footer .game-venue{border:0!important}
 .compact-basketball-division{display:block;font-size:8px;letter-spacing:0;text-align:center;margin-top:2px}
-@media(min-width:960px) and (pointer:fine){
-  .games.compact-schedule{max-width:none;--compact-columns:7rem minmax(0,1fr) 5rem}
-  .compact-game>summary,.espn-group-summary{min-height:52px;padding-inline:12px;gap:10px}
-  .compact-time,.compact-matchup,.compact-team,.compact-team .compact-long-name{font-size:15px}
-  .compact-team .team-mark{width:24px;height:24px}
-  .espn-group-summary .sport-badge,.espn-group-source{font-size:14px}
-  .app:has(.compact-schedule){padding-bottom:16px}
-  .bottom-nav.directv-guide-nav{position:static;transform:none;margin:0 auto 18px}
-}
+:root[data-wtg-layout="desktop"] .games.compact-schedule{max-width:none;--compact-columns:7rem minmax(0,1fr) 5rem}
+:root[data-wtg-layout="desktop"] .compact-game>summary,:root[data-wtg-layout="desktop"] .espn-group-summary{min-height:52px;padding-inline:12px;gap:10px}
+:root[data-wtg-layout="desktop"] .compact-time,:root[data-wtg-layout="desktop"] .compact-matchup,:root[data-wtg-layout="desktop"] .compact-team,:root[data-wtg-layout="desktop"] .compact-team .compact-long-name{font-size:15px}
+:root[data-wtg-layout="desktop"] .compact-team .team-mark{width:24px;height:24px}
+:root[data-wtg-layout="desktop"] .espn-group-summary .sport-badge,:root[data-wtg-layout="desktop"] .espn-group-source{font-size:14px}
+:root[data-wtg-layout="desktop"] .app:has(.compact-schedule){padding-bottom:16px}
+:root[data-wtg-layout="desktop"] .bottom-nav.directv-guide-nav{position:static;transform:none;margin:0 auto 18px}
+:root[data-wtg-layout="phone"] .app{max-width:460px;margin-inline:auto}
+:root[data-wtg-layout="phone"] .compact-game>summary,
+:root[data-wtg-layout="phone"] .espn-group-summary{min-height:52px}
+:root[data-wtg-layout="phone"] .compact-team{font-size:13px}
+:root[data-wtg-layout="phone"] .bottom-nav.directv-guide-nav{max-width:440px}
+
 #soccerTvReference[hidden]{display:none}
 </style>
 </head>
@@ -1214,6 +1218,13 @@
 
     <div class="provider-settings-block">
       <h3>Schedule Display</h3>
+      <label class="settings-copy">Layout
+        <select id="wtgLayoutSetting" class="schedule-view-setting">
+          <option value="auto">Auto</option>
+          <option value="phone">Phone</option>
+          <option value="desktop">Desktop</option>
+        </select>
+      </label>
       <label class="settings-copy">What's On view
         <select id="whatsOnView" class="schedule-view-setting">
           <option value="compact">Compact</option>
@@ -3259,6 +3270,23 @@ function sportBadge(key,label,compact=false){
   return `<b class="sport-badge accent-${accent}"><i aria-hidden="true">${icon}</i> <span class="sport-badge-label">${escapeHtml(name)}</span>${compact&&division?`<small class="compact-basketball-division" aria-hidden="true">${division}</small>`:""}</b>`;
 }
 let whatsOnView=localStorage.getItem("wtg-whats-on-view")==="cards"?"cards":"compact";
+
+const layoutSetting=document.getElementById("wtgLayoutSetting");
+const desktopLayoutQuery=window.matchMedia("(min-width:960px) and (pointer:fine)");
+const savedLayout=localStorage.getItem("wtg-layout");
+layoutSetting.value=["phone","desktop"].includes(savedLayout)?savedLayout:"auto";
+function applyScheduleLayout(){
+  const choice=layoutSetting.value;
+  document.documentElement.dataset.wtgLayout=choice==="auto"
+    ?(desktopLayoutQuery.matches?"desktop":"auto")
+    :choice;
+}
+layoutSetting.addEventListener("change",()=>{
+  localStorage.setItem("wtg-layout",layoutSetting.value);
+  applyScheduleLayout();
+});
+desktopLayoutQuery.addEventListener("change",applyScheduleLayout);
+applyScheduleLayout();
 
 const whatsOnViewSetting=document.getElementById("whatsOnView");
 whatsOnViewSetting.value=whatsOnView;
