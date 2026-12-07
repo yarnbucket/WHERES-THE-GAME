@@ -290,7 +290,7 @@ test("compact game shows the live score, provider channel and expandable card",(
     gameIdentityKey:g=>g.id,escapeHtml:String,isLiveGame:g=>g.live,isCompletedGame:()=>false,
     getViewingSourceDisplay:()=>({channel:"53",label:"DIRECTV"}),sportLabels:{nfl:"NFL"},isCollegeSport:key=>key==="ncaab",
     sportBadge:()=>"<b>Football</b>",teamBadge:(g,side)=>g[side+"Logo"],
-    renderGame:()=>"<article>Full card</article>",formatTime:()=>"1:00 PM ET"
+    lovedTeamCardPalette:()=>null,renderGame:()=>"<article>Full card</article>",formatTime:()=>"1:00 PM ET"
   });
   for(const name of ["liveScore","shortTeamName","compactChannelNumbers","compactMatchupTeam","compactGolfTitle","renderCompactGame"])vm.runInContext(functionSource(name),context);
   const game={id:"test",live:true,_sportKey:"nfl",away:"49ers",home:"Giants",awayScore:7,homeScore:0,awayLogo:"SF",homeLogo:"NY"};
