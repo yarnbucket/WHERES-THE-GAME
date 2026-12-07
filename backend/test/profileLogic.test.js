@@ -254,11 +254,11 @@ test("live score display preserves zeros and omits missing scores",()=>{
   assert.match(source,/awayScore!==""&&homeScore!==""/);
 });
 
-test("team badges use the correct side's feed logo for college, NFL, NHL, MLB and NBA",()=>{
+test("team badges use the correct side's feed logo for college, NFL, NHL, MLB, NBA and soccer",()=>{
   const context=vm.createContext({isCollegeSport:key=>key==="ncaaf",escapeHtml:String});
   for(const name of ["teamMark","teamBadge"])vm.runInContext(functionSource(name),context);
   const game={away:"Wake Forest Demon Deacons",home:"Miami Hurricanes",awayLogo:"https://a.espncdn.com/i/teamlogos/ncaa/500/154.png"};
-  for(const sport of ["ncaaf","nfl","nhl","mlb","nba"]){
+  for(const sport of ["ncaaf","nfl","nhl","mlb","nba","soccer"]){
     game._sportKey=sport;
     const badge=context.teamBadge(game,"away");
     assert.ok(badge.includes(game.awayLogo));
