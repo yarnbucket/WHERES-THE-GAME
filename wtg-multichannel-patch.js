@@ -55,14 +55,13 @@
     const base=previousGetDirectvDisplay(game,conflictKeys);
     const verified=verifiedLinearOptions(game);
     if(!verified.length)return base;
-    const visible=verified.slice(0,2);
-    const hiddenCount=Math.max(0,verified.length-visible.length);
+    const visible=verified;
     return {
       ...base,
-      channel:visible.map(item=>item._channel).join(" / ")+(hiddenCount?` +${hiddenCount}`:""),
+      channel:visible.map(item=>item._channel).join(" / "),
       note:visible.map(item=>item._label||"DIRECTV").join(" / "),
       channels:visible.map(item=>({channel:item._channel,label:item._label||"DIRECTV"})),
-      hiddenChannelCount:hiddenCount
+      hiddenChannelCount:0
     };
   };
 

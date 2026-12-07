@@ -226,13 +226,13 @@ test("open What's On expires scheduled games, restores live games and removes fi
 });
 
 test("ESPN+ alone never supplies ESPN 206; an explicit simulcast still does",()=>{
-  const context={NETWORK_ALIASES:[["ESPN",["ESPN"]]],DIRECTV_NETWORK_MAP:{ESPN:"206"},
-    TV_NETWORK_TOKENS:[],STREAMING_ONLY_TOKENS:["espn+","espn plus"]};
+  const context={NETWORK_ALIASES:[["ESPN",["ESPN"]],["SEC NETWORK",["SECN"]]],DIRECTV_NETWORK_MAP:{ESPN:"206","SEC NETWORK":"611"},
+    TV_NETWORK_TOKENS:[],STREAMING_ONLY_TOKENS:["espn+","espn plus","secn+"]};
   vm.createContext(context);
-  for(const name of ["withoutEspnPlus","normalizeNetworkKey","getDirectvFallback","gameNetworkText","hasDirectvChannel","isStreamingOnlyGame","isTelevisedGame"]){
+  for(const name of ["withoutEspnPlus","withoutStreamingNetworkAliases","normalizeNetworkKey","getDirectvFallback","gameNetworkText","hasDirectvChannel","isStreamingOnlyGame","isTelevisedGame"]){
     vm.runInContext(functionSource(name),context);
   }
-  for(const broadcast of ["ESPN+","ESPN Plus"]){
+  for(const broadcast of ["ESPN+","ESPN Plus","SECN+"]){
     assert.equal(context.getDirectvFallback({broadcast}),null);
     assert.equal(context.isStreamingOnlyGame({broadcast}),true);
     assert.equal(context.isTelevisedGame({broadcast}),false);
