@@ -1068,7 +1068,7 @@
 .compact-golf-title{min-width:0;overflow-wrap:anywhere}
 .compact-golf-title small{display:block;color:#a9c0d3;font-size:10px}
 @media(max-width:360px){.compact-team .team-mark{width:14px;height:14px}}
-.compact-matchup .sport-badge{flex:none;padding:2px 3px;font-size:12px}
+.compact-matchup>.sport-badge{flex:0 0 22px;inline-size:22px;box-sizing:border-box;padding:2px 3px;font-size:12px;text-align:center}
 .compact-matchup .sport-badge-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .compact-team .team-mark{position:relative;display:grid;place-items:center;flex:none;width:16px;height:16px;font-size:8px}
 .compact-team .team-logo{padding:0;inset:0;width:100%;height:100%}
@@ -3307,7 +3307,7 @@ function sportBadge(key,label,compact=false){
     wrestling:"🤼",prowrestling:"🤼",fieldhockey:"🏑",waterpolo:"🤽",olympics:"🏅"};
   const [icon,accent]=families[group]||[other[key]||"🏅","silver"];
   const name=({ncaab:"NCAA Men's Basketball",ncaaw:"NCAA Women's Basketball",nhl:"NHL Hockey",mlb:"MLB Baseball",nfl:"NFL Football",nba:"NBA Basketball",wnba:"WNBA Basketball"})[key]||label;
-  const division=key==="ncaab"?"MEN":key==="ncaaw"?"WOMEN":"";
+  const division=key==="ncaab"?"M":key==="ncaaw"?"W":"";
   return `<b class="sport-badge accent-${accent}"><i aria-hidden="true">${icon}</i> <span class="sport-badge-label">${escapeHtml(name)}</span>${compact&&division?`<small class="compact-basketball-division" aria-hidden="true">${division}</small>`:""}</b>`;
 }
 let showEspnPlus=localStorage.getItem("wtg-show-espn-plus")!=="off";
