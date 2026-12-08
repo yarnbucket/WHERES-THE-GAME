@@ -438,6 +438,78 @@ function dedupeGames(games) {
   return [...unique.values()].sort((a, b) => new Date(a.startTime ?? 0).getTime() - new Date(b.startTime ?? 0).getTime());
 }
 
+// Published 2027 main-event broadcasts. Times are Eastern.
+// https://www.nbcsports.com/pressbox/press-releases/nbc-sports-and-the-smx-league-announce-2027-smx-world-championshiptm-media-schedule
+const SMX_SCHEDULE = [
+  ["0109","19:00","Anaheim 1","AMA Supercross","Peacock, NBCSN","Angel Stadium"],
+  ["0110","12:30","Anaheim 1","AMA Supercross","NBC","Angel Stadium",true],
+  ["0116","19:00","San Diego","AMA Supercross","Peacock, NBCSN","Snapdragon Stadium"],
+  ["0117","16:00","San Diego","AMA Supercross","NBC","Snapdragon Stadium",true],
+  ["0123","19:00","Anaheim 2","AMA Supercross","Peacock","Angel Stadium"],
+  ["0130","19:00","San Antonio","AMA Supercross","Peacock","Alamodome"],
+  ["0206","19:00","Tampa","AMA Supercross","Peacock, NBCSN","Raymond James Stadium"],
+  ["0213","19:00","Glendale","AMA Supercross","Peacock, NBCSN","State Farm Stadium"],
+  ["0220","19:00","Detroit","AMA Supercross","Peacock, NBCSN","Ford Field"],
+  ["0221","12:00","Detroit","AMA Supercross","NBC","Ford Field",true],
+  ["0227","19:00","Arlington","AMA Supercross","Peacock","AT&T Stadium"],
+  ["0228","14:00","Arlington","AMA Supercross","NBC","AT&T Stadium",true],
+  ["0306","19:00","Daytona","AMA Supercross","Peacock","Daytona International Speedway"],
+  ["0313","19:00","Indianapolis","AMA Supercross","Peacock, NBCSN","Lucas Oil Stadium"],
+  ["0320","19:00","Seattle","AMA Supercross","Peacock, NBCSN","Lumen Field"],
+  ["0403","19:00","Foxborough","AMA Supercross","Peacock, NBCSN","Gillette Stadium"],
+  ["0410","15:00","Baltimore","AMA Supercross","NBC, Peacock","M&T Bank Stadium"],
+  ["0417","19:00","East Rutherford","AMA Supercross","NBC, Peacock","MetLife Stadium"],
+  ["0418","14:00","East Rutherford","AMA Supercross","NBC","MetLife Stadium",true],
+  ["0424","19:00","Pittsburgh","AMA Supercross","Peacock, NBCSN","Acrisure Stadium"],
+  ["0425","12:00","Pittsburgh","AMA Supercross","NBC","Acrisure Stadium",true],
+  ["0508","19:00","Denver","AMA Supercross","Peacock, NBCSN","Empower Field at Mile High"],
+  ["0509","15:00","Denver","AMA Supercross","NBC","Empower Field at Mile High",true],
+  ["0515","19:00","Salt Lake City","AMA Supercross","Peacock, NBCSN","Rice-Eccles Stadium"],
+  ["0516","15:00","Salt Lake City","AMA Supercross","NBC","Rice-Eccles Stadium",true],
+  ["0529","14:00","Pala","Pro Motocross","NBC, Peacock","Pala Raceway"],
+  ["0529","16:00","Pala (continued)","Pro Motocross","Peacock","Pala Raceway"],
+  ["0605","16:00","Hangtown","Pro Motocross","Peacock"],
+  ["0612","15:00","Thunder Valley","Pro Motocross","Peacock"],
+  ["0619","13:00","High Point","Pro Motocross","Peacock"],
+  ["0703","13:00","RedBud","Pro Motocross","Peacock"],
+  ["0704","13:00","RedBud","Pro Motocross","NBC",null,true],
+  ["0710","13:00","Southwick","Pro Motocross","Peacock"],
+  ["0717","14:00","Spring Creek","Pro Motocross","Peacock"],
+  ["0724","16:00","Washougal","Pro Motocross","Peacock"],
+  ["0814","13:00","Unadilla","Pro Motocross","NBC, Peacock"],
+  ["0814","15:00","Unadilla (continued)","Pro Motocross","Peacock"],
+  ["0821","13:00","Budds Creek","Pro Motocross","Peacock"],
+  ["0828","13:00","Ironman","Pro Motocross","Peacock"],
+  ["0911",null,"Playoff 1","SMX Playoffs","Peacock"],
+  ["0918",null,"Playoff 2","SMX Playoffs","Peacock"],
+  ["0925",null,"World Final","SMX Playoffs","Peacock"],
+  // WMX publishes race weekends before individual start times.
+  // https://racewmx.com/2026/11/04/2027-schedule-revealed-for-womens-motocross-championship-powered-by-synchrony-wmx
+  ["0528",null,"Pala · May 28–29","Women’s Motocross","Peacock"],
+  ["0604",null,"Hangtown · June 4–5","Women’s Motocross","Peacock"],
+  ["0611",null,"Thunder Valley · June 11–12","Women’s Motocross","Peacock"],
+  ["0813",null,"Unadilla · Aug 13–14","Women’s Motocross","Peacock"],
+  ["0820",null,"Budds Creek · Aug 20–21","Women’s Motocross","Peacock"],
+  ["0827",null,"Ironman · Aug 27–28","Women’s Motocross","Peacock"],
+  ["0925",null,"WMX Invitational","Women’s Motocross","Peacock"]
+];
+
+function smxRacingEvents(date) {
+  if (!date.startsWith("2027")) return [];
+  const day = date.slice(4);
+  return SMX_SCHEDULE.flatMap(([raceDay, time, event, series, network, venue, encore]) => {
+    if (raceDay !== day) return [];
+    const offset = day < "0314" ? "-05:00" : "-04:00";
+    const startTime = time ? `2027-${day.slice(0,2)}-${day.slice(2)}T${time}:00${offset}` : null;
+    const name = `${event}${encore ? " · Encore" : ""}`;
+    return [{
+      id: `smx-${date}-${series.toLowerCase().replace(/[^a-z]+/g, "-")}-${time || "tbd"}`,
+      sport: "Racing", league: series, series, name, venue: venue || null,
+      network, startTime, status: "Scheduled", racingSeries: "smx"
+    }];
+  });
+}
+
 async function getBaseGames(sportKey, config, date) {
   if (Array.isArray(config?.leagues)) {
     const results = await Promise.allSettled(
@@ -453,7 +525,9 @@ async function getBaseGames(sportKey, config, date) {
         });
       })
     );
-    return dedupeGames(results.filter((result) => result.status === "fulfilled").flatMap((result) => result.value));
+    const games = results.filter((result) => result.status === "fulfilled").flatMap((result) => result.value);
+    if (sportKey === "racing") games.push(...smxRacingEvents(date));
+    return dedupeGames(games);
   }
 
   if (sportKey !== "ncaaf") {
