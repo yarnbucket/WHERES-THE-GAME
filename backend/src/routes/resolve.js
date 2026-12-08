@@ -539,6 +539,100 @@ function additionalRacingEvents(date) {
   }];
 }
 
+// Published race dates and weekends. U.S. broadcast times are pending.
+const MOTOCROSS_CALENDARS = [
+  // https://www.fim-moto.com/en/news/news-detail/article/provisional-2027-fim-motorcross-world-championship-calendar-announced
+  { series: "MXGP / MX2", rounds: [
+    ["0228","Almonte, Spain"],
+    ["0314","Bariloche, Argentina"],
+    ["0328","Montevarchi, Italy"],
+    ["0404","Riola Sardo, Italy"],
+    ["0418","Spain · Venue TBD"],
+    ["0425","Pietramurata, Italy"],
+    ["0502","Shanghai, China"],
+    ["0523","Portugal · Venue TBD"],
+    ["0530","Saint-Jean-d’Angély, France"],
+    ["0613","Kegums, Latvia"],
+    ["0620","Teutschenthal, Germany"],
+    ["0627","Foxhills, Great Britain"],
+    ["0725","Loket, Czechia"],
+    ["0801","Lommel, Belgium"],
+    ["0815","Uddevalla, Sweden"],
+    ["0822","Arnhem, Netherlands"],
+    ["0905","Afyonkarahisar, Türkiye"],
+    ["0912","Ziyang, China"],
+    ["0919","Darwin, Australia"],
+    ["1003","Combremont-le-Petit, Switzerland"]
+  ] },
+  // https://www.mxgp.com/node/16852
+  { series: "FIM Women’s Motocross", rounds: [
+    ["0228","Almonte, Spain"],
+    ["0328","Montevarchi, Italy"],
+    ["0620","Teutschenthal, Germany"],
+    ["0822","Arnhem, Netherlands"],
+    ["0905","Afyonkarahisar, Türkiye"],
+    ["0919","Darwin, Australia"]
+  ] },
+  // https://www.fim-moto.com/en/news/news-detail/article/mxgp-of-payerne-historic-swiss-circuit-returns-to-host-the-2027-mxgp-finale
+  { series: "FIM Motocross", rounds: [
+    ["0718","Junior Motocross World Championship · Pärnu, Estonia"],
+    ["1010","Motocross of Nations · Assen, Netherlands"]
+  ] },
+  // https://www.triplecrownseries.ca/events
+  { series: "Canadian Triple Crown", rounds: [
+    ["0613","Wild Rose MX · Calgary, AB"],
+    ["0620","Prairie Hill MX · Pilot Mound, MB"],
+    ["0704","Gopher Dunes · Courtland, ON"],
+    ["0711","MX Ste-Julie · Sainte-Julie, QC"],
+    ["0718","Sand Del Lee · Ottawa, ON"],
+    ["0725","Riverglade MX · Moncton, NB"],
+    ["0801","MX Deschambault · Deschambault, QC"],
+    ["0815","Walton Raceway · Walton, ON"]
+  ] },
+  // https://www.acu.org.uk/News/2026/11/2027-FUCHS-Silkolene-ACU-British-Motocross-Championship-unveils-venues-and-a-return-to-Northern-Irel/
+  { series: "ACU British Motocross", rounds: [
+    ["0321","Hawkstone Park"],
+    ["0411","Lyng"],
+    ["0502","Mountain Quarter"],
+    ["0516","Preston Docks"],
+    ["0606","Landrake"],
+    ["0711","Blaxhall"],
+    ["0808","Warmingham Lane"],
+    ["0919","Venue TBD"]
+  ] },
+  // https://www.mcnews.com.au/moto-wrap-december-8-2026-2/
+  { series: "AUSMX", rounds: [
+    ["0306","Ride Park · Parwan, VIC","Mar 6–7"],
+    ["0320","Bega, NSW","Mar 20–21"],
+    ["0403","Wonthaggi, VIC","Apr 3–4"],
+    ["0417","Gillman, SA","Apr 17–18"],
+    ["0703","Warwick, QLD","Jul 3–4"],
+    ["0717","Appin, NSW","Jul 17–18"],
+    ["0807","Rockhampton, QLD","Aug 7–8"],
+    ["0814","Green Park · Conondale, QLD","Aug 14–15"]
+  ] },
+  // https://www.kawasaki.com/EN-US/racing/events?series=amateur-motocross
+  { series: "AMA Amateur Motocross", rounds: [
+    ["0802","Loretta Lynn’s National · Hurricane Mills, TN","Aug 2–7"]
+  ] }
+];
+
+function motocrossCalendarEvents(date) {
+  if (!/^2027\d{4}$/.test(date)) return [];
+  const day = date.slice(4);
+  return MOTOCROSS_CALENDARS.flatMap(({ series, rounds }, seriesIndex) =>
+    rounds.flatMap(([roundDay, location, weekend]) => {
+      if (roundDay !== day) return [];
+      const name = weekend ? `${location} · ${weekend}` : location;
+      return [{
+        id: `motocross-calendar-${seriesIndex}-${date}`,
+        sport: "Racing", league: series, series, name,
+        startTime: null, network: null, status: "Scheduled", racingSeries: "motocross"
+      }];
+    })
+  );
+}
+
 async function getBaseGames(sportKey, config, date) {
   if (Array.isArray(config?.leagues)) {
     const results = await Promise.allSettled(
@@ -555,7 +649,7 @@ async function getBaseGames(sportKey, config, date) {
       })
     );
     const games = results.filter((result) => result.status === "fulfilled").flatMap((result) => result.value);
-    if (sportKey === "racing") games.push(...smxRacingEvents(date), ...additionalRacingEvents(date));
+    if (sportKey === "racing") games.push(...smxRacingEvents(date), ...additionalRacingEvents(date), ...motocrossCalendarEvents(date));
     return dedupeGames(games);
   }
 
