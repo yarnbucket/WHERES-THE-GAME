@@ -1157,6 +1157,9 @@
 .sport-tabs button:has(.sport-tab-icon){display:inline-flex;align-items:center;justify-content:center;gap:.35em}
 .sport-tab-icon{flex:none;line-height:1}
 .app:not(.week-mode):has(#sportTabs button[data-sport="whats-on"].active):has(#gamesList > .whats-section) > .section-head{display:none}
+.app > .header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;height:auto;row-gap:6px}
+.header .date-meta{grid-column:1/-1;display:flex;justify-content:center;align-items:baseline;gap:.45em;flex-wrap:wrap;margin:0;color:#dcecf7;font-size:clamp(15px,4vw,19px);font-weight:850;line-height:1.25;text-shadow:0 1px 5px #061425}
+.header .date-meta > :is(strong,#remainingGames){white-space:nowrap}
 </style>
 </head>
 <body>
@@ -1171,6 +1174,7 @@
       </div>
     </div>
     <button class="gear" title="Settings" aria-label="Settings">⚙</button>
+    <div class="date-meta" id="dateMeta"><strong id="currentTime">--:-- ET</strong> <span aria-hidden="true">•</span> <span id="remainingGames">Remaining games: --</span></div>
   </header>
 
 
@@ -1197,8 +1201,7 @@
   <div class="date-row">
     <button class="navbtn" id="prevDay">‹</button><button type="button" class="date-label" id="dateLabel" aria-haspopup="dialog"></button><button class="navbtn" id="nextDay">›</button>
   </div>
-  <div class="date-meta" id="dateMeta"><strong id="currentTime">--:-- ET</strong> &nbsp;•&nbsp; <span id="remainingGames">Remaining games: --</span></div>
-  <div class="schedule-view-toggle" id="scheduleViewToggle"><button type="button" data-schedule-view="today" class="active">TODAY</button><button type="button" data-schedule-view="week">MY WEEK</button></div>
+    <div class="schedule-view-toggle" id="scheduleViewToggle"><button type="button" data-schedule-view="today" class="active">TODAY</button><button type="button" data-schedule-view="week">MY WEEK</button></div>
 
   <div class="section-head"><h2 id="scheduleTitle">What's On</h2><div class="live-pill"><span class="pulse-dot"></span>LIVE & UPCOMING</div></div>
   <div id="status" class="status waking">Connecting to live sports service...</div>
