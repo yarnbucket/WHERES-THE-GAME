@@ -1125,6 +1125,7 @@
 .schedule-date-dialog input{display:block;margin:8px 0 12px;padding:8px;font:inherit}
 .schedule-date-actions{display:flex;gap:8px;flex-wrap:wrap}
 .schedule-date-actions button{min-height:40px;padding:6px 10px;border:1px solid #39769c;border-radius:6px;background:#102d43;color:#fff;cursor:pointer}
+.schedule-snapshot-note{color:#9fb9cd;font-size:12px;margin:4px 6px 8px}
 </style>
 </head>
 <body>
@@ -3454,10 +3455,13 @@ function renderWhatsOn(games){
       :`<summary>ESPN+ &middot; ${sport} &middot; ${time} &middot; ${count}</summary>`;
     return `<details class="espn-group" data-espn-group="${escapeHtml(row.key)}"${openGroups.has(row.key)?" open":""}>${summary}${choices}</details>`;
   }).join("");
+  const cachedRow=rows.find(row=>row.game?._snapshotUpdatedAt||row.items?.some(game=>game._snapshotUpdatedAt));
+  const cachedAt=cachedRow?.game?._snapshotUpdatedAt||cachedRow?.items?.find(game=>game._snapshotUpdatedAt)?._snapshotUpdatedAt;
+  const freshness=cachedAt?`<p class="schedule-snapshot-note">Saved schedule &middot; Updated ${escapeHtml(formatDate(new Date(cachedAt),false))}, ${escapeHtml(formatTime(cachedAt))}</p>`:"";
   const empty=getGameSearchQuery()?`No games match "${escapeHtml(gameSearchInput.value.trim())}" for this date.`:"No games found for this date.";
   const compact=whatsOnView==="compact";
   const toggle=selectedViewingMode==="standard"?`<button type="button" class="espn-visibility" aria-label="Show ESPN+ games" aria-pressed="${showEspnPlus}">ESPN+ ${showEspnPlus?"ON":"OFF"}</button>`:"";
-  gamesList.innerHTML=`<section class="whats-section${compact?" whats-compact-section":""}"><div class="whats-section-head whats-schedule-sticky">${compact?`<span class="whats-time-heading">TIME (ET)</span><div class="whats-schedule-middle"><h3>Schedule</h3>${toggle}</div>`:`<h3>${selectedViewingMode==="standard"?"Game schedule":"Televised Games"}</h3>${toggle}`}<span class="whats-channel-heading" title="Channel">CH</span><span class="whats-count" hidden>${cards.length}</span></div>${rows.length?`<div class="games${whatsOnView==="compact"?" compact-schedule":""}">${body}</div>`:`<div class="whats-empty">${empty}</div>`}</section>`;
+  gamesList.innerHTML=`<section class="whats-section${compact?" whats-compact-section":""}"><div class="whats-section-head whats-schedule-sticky">${compact?`<span class="whats-time-heading">TIME (ET)</span><div class="whats-schedule-middle"><h3>Schedule</h3>${toggle}</div>`:`<h3>${selectedViewingMode==="standard"?"Game schedule":"Televised Games"}</h3>${toggle}`}<span class="whats-channel-heading" title="Channel">CH</span><span class="whats-count" hidden>${cards.length}</span></div>${freshness}${rows.length?`<div class="games${whatsOnView==="compact"?" compact-schedule":""}">${body}</div>`:`<div class="whats-empty">${empty}</div>`}</section>`;
   gamesList.querySelector(".espn-visibility")?.addEventListener("click",()=>{
     showEspnPlus=!showEspnPlus;
     localStorage.setItem("wtg-show-espn-plus",showEspnPlus?"on":"off");
@@ -3560,6 +3564,19 @@ async function loadWhatsOn(background=false){
   }
 }
 
+async function fetchScheduleSnapshot(date){
+  try{
+    const url="https://raw.githubusercontent.com/yarnbucket/WHERES-THE-GAME/wtg-schedules/schedule-snapshot.json";
+    const response=await fetch(url,{signal:AbortSignal.timeout(3000)});
+    if(!response.ok)return null;
+    const data=await response.json();
+    const age=Date.now()-Date.parse(data.updatedAt);
+    if(!Number.isFinite(age)||age<0||age>36*60*60*1000)return null;
+    const feeds=data.days?.[date];
+    return feeds && typeof feeds==="object"?{feeds,updatedAt:data.updatedAt}:null;
+  }catch{return null}
+}
+
 async function updateWhatsOn(thisLoad,background){
   if(!background){
     lastWhatsOnClock=0;
@@ -3583,15 +3600,31 @@ async function updateWhatsOn(thisLoad,background){
     return;
   }
 
+  const snapshotGames=[];
   if(!background){
-    try{
-      const health=await wakeBackend();
-      if(thisLoad!==whatsOnLoadGeneration)return;
-      if(health?.serverTime)syncServerTime(health.serverTime);
-    }catch(error){
-      if(thisLoad!==whatsOnLoadGeneration)return;
+    const wake=wakeBackend().catch(error=>{
       console.warn("WTG backend wake check did not complete",error);
+      return null;
+    });
+    const snapshot=await fetchScheduleSnapshot(date);
+    if(thisLoad!==whatsOnLoadGeneration)return;
+    if(snapshot){
+      for(const sport of liveSports){
+        const games=snapshot.feeds[sport.id];
+        if(!Array.isArray(games))continue;
+        for(const game of games){
+          snapshotGames.push({...game,_sportKey:sport.id,_snapshotUpdatedAt:snapshot.updatedAt});
+        }
+      }
+      currentGames=filterGamesForViewingMode(snapshotGames);
+      if(currentGames.length){
+        renderWhatsOn(currentGames);
+        if(gamesList.querySelector(".games")){hideStatus();updateDateMeta()}
+      }
     }
+    const health=await wake;
+    if(thisLoad!==whatsOnLoadGeneration)return;
+    if(health?.serverTime)syncServerTime(health.serverTime);
   }
   const results=[];
   const batchSize=6;
@@ -3604,14 +3637,14 @@ async function updateWhatsOn(thisLoad,background){
   const other=liveSports.filter(s=>!coreIds.includes(s.id));
   const batches=[core];
   for(let i=0;i<other.length;i+=batchSize)batches.push(other.slice(i,i+batchSize));
-  let scheduleVisible=false;
+  let scheduleVisible=Boolean(snapshotGames.length&&gamesList.querySelector(".games"));
 
   const buildLoadedGames=()=>{
     const dedupe=new Map();
-    for(const result of results){
-      const feedGames=background && result.error
-        ? previousGames.filter(game=>game._sportKey===result.sportKey)
-        : result.games||[];
+    const responded=new Set(results.filter(result=>!result.error).map(result=>result.sportKey));
+    const fallback=previousGames.filter(game=>visible.has(game._sportKey)&&!responded.has(game._sportKey));
+    for(const result of [...results,{games:fallback}]){
+      const feedGames=result.error?[]:result.games||[];
       for(const game of feedGames){
         const key=`${game._sportKey}|${game.id||game.name||""}|${game.startTime||""}`;
         if(!dedupe.has(key))dedupe.set(key,game);
