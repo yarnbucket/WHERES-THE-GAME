@@ -1154,6 +1154,8 @@
 .sport-tabs button:is([data-sport="ncaaw"],[data-sport="softball"])::after,
 .college-filter-strip button[data-college-filter="women"]::after,
 .sport-tabs button:is([data-sport="collegesoccer"],[data-sport="collegevolleyball"])::after{content:"";position:absolute;inset:auto 8px 3px;height:2px;border-radius:2px;background:var(--menu-division-accent,linear-gradient(90deg,#a9dcff 50%,#ffb7d5 50%));pointer-events:none}
+.sport-tabs button:has(.sport-tab-icon){display:inline-flex;align-items:center;justify-content:center;gap:.35em}
+.sport-tab-icon{flex:none;line-height:1}
 </style>
 </head>
 <body>
@@ -1985,7 +1987,7 @@ function renderSportTabs(){
       const ar=ai<0?9999:ai,br=bi<0?9999:bi;
       return ar-br || SPORT_CATALOG.indexOf(a)-SPORT_CATALOG.indexOf(b);
     })
-    .map(s=>`<button data-sport="${s.id}" class="${s.id===selectedSport?"active":""}">${s.tab}</button>`)
+    .map(s=>`<button data-sport="${s.id}" class="${s.id===selectedSport?"active":""}"><span class="sport-tab-icon" aria-hidden="true">${sportVisual(s.id)[0]}</span><span>${escapeHtml(s.tab)}</span></button>`)
     .join("");
   sportTabs.innerHTML=whatsOn+sports;
 }
@@ -3325,14 +3327,18 @@ function collegeBadgeDivision(key,game){
   return "";
 }
 
-function sportBadge(key,label,compact=false,game){
+function sportVisual(key){
   const group=SPORT_CATALOG.find(s=>s.id===key)?.group;
   const families={Football:["🏈","amber"],Basketball:["🏀","violet"],Hockey:["🏒","ice"],Baseball:["⚾","red"],
     Soccer:["⚽","ice"],Softball:["🥎","amber"],Golf:["⛳","ice"],Tennis:["🎾","amber"],Motorsports:["🏎️","red"]};
   const other={boxing:"🥊",mma:"🥋",lacrosse:"🥍",volleyball:"🏐",collegevolleyball:"🏐",rugby:"🏉",rugbyleague:"🏉",
     australianfootball:"🏉",cricket:"🏏",horseracing:"🏇",cycling:"🚴",track:"🏃",swimming:"🏊",gymnastics:"🤸",
     wrestling:"🤼",prowrestling:"🤼",fieldhockey:"🏑",waterpolo:"🤽",olympics:"🏅"};
-  const [icon,accent]=families[group]||[other[key]||"🏅","silver"];
+  return families[group]||[other[key]||"🏅","silver"];
+}
+
+function sportBadge(key,label,compact=false,game){
+  const [icon,accent]=sportVisual(key);
   const name=({ncaab:"NCAA Men's Basketball",ncaaw:"NCAA Women's Basketball",nhl:"NHL Hockey",mlb:"MLB Baseball",nfl:"NFL Football",nba:"NBA Basketball",wnba:"WNBA Basketball"})[key]||label;
   const division=collegeBadgeDivision(key,game);
   const divisionLabel=division==="W"?"Women":"Men";
