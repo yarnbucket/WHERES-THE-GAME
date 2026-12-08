@@ -1087,7 +1087,9 @@
 .game-card-footer{display:flex;align-items:center;flex-wrap:wrap;border-top:1px solid #294e69}
 .game-card .game-card-footer .game-sport{flex:0 1 auto!important}
 .game-card .game-card-footer .game-venue{border:0!important}
-.compact-basketball-division{display:block;font-size:8px;letter-spacing:0;text-align:center;margin-top:2px}
+.compact-basketball-division{display:grid;place-items:center;box-sizing:border-box;width:12px;height:12px;margin:2px auto 0;border:1px solid;border-radius:3px;color:#fff;font-size:9px;font-weight:900;line-height:1;letter-spacing:0}
+.compact-basketball-division[data-division="M"]{border-color:#a9dcff}
+.compact-basketball-division[data-division="W"]{border-color:#ffb7d5}
 :root[data-wtg-layout="desktop"] .whats-compact-section{--compact-columns:7rem minmax(0,1fr) 5rem}
 :root[data-wtg-layout="desktop"] :is(.games.compact-schedule,.whats-compact-section .whats-schedule-sticky){max-width:none}
 :root[data-wtg-layout="desktop"] .compact-game>summary,:root[data-wtg-layout="desktop"] .espn-group-summary{min-height:52px;padding-inline:12px;gap:10px}
@@ -3308,7 +3310,7 @@ function sportBadge(key,label,compact=false){
   const [icon,accent]=families[group]||[other[key]||"🏅","silver"];
   const name=({ncaab:"NCAA Men's Basketball",ncaaw:"NCAA Women's Basketball",nhl:"NHL Hockey",mlb:"MLB Baseball",nfl:"NFL Football",nba:"NBA Basketball",wnba:"WNBA Basketball"})[key]||label;
   const division=key==="ncaab"?"M":key==="ncaaw"?"W":"";
-  return `<b class="sport-badge accent-${accent}"><i aria-hidden="true">${icon}</i> <span class="sport-badge-label">${escapeHtml(name)}</span>${compact&&division?`<small class="compact-basketball-division" aria-hidden="true">${division}</small>`:""}</b>`;
+  return `<b class="sport-badge accent-${accent}"><i aria-hidden="true">${icon}</i> <span class="sport-badge-label">${escapeHtml(name)}</span>${compact&&division?`<small class="compact-basketball-division" data-division="${division}" aria-hidden="true">${division}</small>`:""}</b>`;
 }
 let showEspnPlus=localStorage.getItem("wtg-show-espn-plus")!=="off";
 let whatsOnView=localStorage.getItem("wtg-whats-on-view")==="cards"?"cards":"compact";
