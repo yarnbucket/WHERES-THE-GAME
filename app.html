@@ -2518,6 +2518,7 @@ const STREAMING_SERVICES=[
   {name:"DAZN",tokens:["dazn"]},
   {name:"Tubi",tokens:["tubi"]},
   {name:"YouTube",tokens:["youtube"]},
+  {name:"FloRacing",tokens:["floracing"]},
   {name:"Fubo",tokens:["fubo"]},
   {name:"Sling",tokens:["sling"]}
 ];
@@ -2961,7 +2962,7 @@ const PRO_SPORT_IDS=new Set([
 ]);
 
 const PRO_FILTERS={
-  racing:[["all","ALL"],["smx","🏍️ SUPERCROSS / MOTOCROSS"]],
+  racing:[["all","ALL"],["smx","🏍️ SUPERCROSS / MOTOCROSS"],["formula-e","FORMULA E"],["micro-sprints","MICRO SPRINTS"]],
   nfl:[["all","ALL"],["topteams","TOP TEAMS"],["afc","AFC"],["nfc","NFC"],["national","NATIONAL TV"]],
   mlb:[["all","ALL"],["topteams","TOP TEAMS"],["al","AL"],["nl","NL"],["national","NATIONAL TV"]],
   nba:[["all","ALL"],["topteams","TOP TEAMS"],["east","EAST"],["west","WEST"],["national","NATIONAL TV"]],
@@ -3111,7 +3112,8 @@ function sortProGames(games){
 
 function proFilterMatches(game,filter){
   if(filter==="all")return true;
-  if(filter==="smx")return game.racingSeries==="smx";
+  if(filter==="smx")return ["smx","arenacross"].includes(game.racingSeries);
+  if(filter==="formula-e"||filter==="micro-sprints")return game.racingSeries===filter;
   if(filter==="topteams")return isTopProGame(game);
   if(filter==="national")return isMajorCollegeTV(game);
   return proConferenceMatch(game,filter);
@@ -3344,7 +3346,7 @@ function sportVisual(key){
 }
 
 function sportBadge(key,label,compact=false,game){
-  const [icon,accent]=game?.racingSeries==="smx"?["🏍️","red"]:sportVisual(key);
+  const [icon,accent]=["smx","arenacross"].includes(game?.racingSeries)?["🏍️","red"]:sportVisual(key);
   const name=({ncaab:"NCAA Men's Basketball",ncaaw:"NCAA Women's Basketball",nhl:"NHL Hockey",mlb:"MLB Baseball",nfl:"NFL Football",nba:"NBA Basketball",wnba:"WNBA Basketball"})[key]||label;
   const division=collegeBadgeDivision(key,game);
   const divisionLabel=division==="W"?"Women":"Men";
@@ -3487,7 +3489,7 @@ function renderCompactGame(game,conflicts,openGames,hideEspnPlus=false){
   const channelText=numbers.length
     ?numbers.slice(0,1).map(number=>`<span class="compact-channel-number${number.length>=4?" compact-channel-wide":""}">${escapeHtml(number)}</span>`).join("")
     :escapeHtml(channel);
-  const sport=game.racingSeries==="smx"?game.series:sportLabels[game._sportKey]||game.sport||"Sports";
+  const sport=game.racingSeries?game.series:sportLabels[game._sportKey]||game.sport||"Sports";
   const golf=game._sportKey==="golf"||game.sport==="Golf";
   const matchup=golf
     ?compactGolfTitle(game)
@@ -3514,7 +3516,7 @@ function whatsOnListingType(game){
   const hasOtherStream=streams.some(service=>service!=="ESPN+");
   const espnOnly=(source.channel==="ESPN+"||isEspnPlusOnly(game)&&!televised)&&!hasOtherStream;
   if(espnOnly)return showEspnPlus?"espn":null;
-  return televised||streams.includes("PRIME")||streams.includes("YouTube")||(game.racingSeries==="smx"&&Boolean(game.startTime)&&streams.includes("Peacock"))?"card":null;
+  return televised||streams.includes("PRIME")||streams.includes("YouTube")||(Boolean(game.startTime)&&((game.racingSeries==="smx"&&streams.includes("Peacock"))||(game.racingSeries==="micro-sprints"&&streams.includes("FloRacing"))))?"card":null;
 }
 
 function renderWhatsOn(games){
@@ -3886,7 +3888,7 @@ function renderGame(game,conflictKeys,hideEspnPlus=false){
   const awayScore=live?liveScore(game.awayScore):"",homeScore=live?liveScore(game.homeScore):"";
   const showScore=awayScore!==""&&homeScore!=="";
   const hasTeams=game._sportKey!=="golf"&&game.sport!=="Golf"&&game.away&&game.home;
-  const baseSportLabel=game.racingSeries==="smx"?game.series:sportLabels[game?._sportKey]||game.sport||sportLabels[selectedSport]||"Sports";
+  const baseSportLabel=game.racingSeries?game.series:sportLabels[game?._sportKey]||game.sport||sportLabels[selectedSport]||"Sports";
   const confirmedSource=Boolean((game.broadcast||game.network||"").trim())&&!/unavailable|tbd|not assigned/i.test(`${game.broadcast||game.network||""} ${d.channel||""}`);
   const shouldAlert=notificationPrefs.enabled&&affinity.love&&(!notificationPrefs.confirmedViewingOnly||confirmedSource);
   const rivalry=shouldAlert&&affinity.hate&&notificationPrefs.rivalryAlerts;

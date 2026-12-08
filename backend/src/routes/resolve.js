@@ -510,6 +510,35 @@ function smxRacingEvents(date) {
   });
 }
 
+// https://www.greenflagtv.com/arenacross/gt-arenacross-lebanon-mo/
+// https://www.floracing.com/articles/16413884-how-to-watch-2027-tulsa-shootout
+// https://www.fiaformulae.com/en/calendar
+// https://press.disneyplus.com/news/disney-plus-formula-e
+const ADDITIONAL_RACING_EVENTS = {
+  "20261211": ["20:00", "GT Arenacross · Lebanon", "AMA Arenacross", "YouTube", "Cowan Civic Center", "arenacross"],
+  "20261212": ["19:00", "GT Arenacross · Lebanon", "AMA Arenacross", "YouTube", "Cowan Civic Center", "arenacross"],
+  "20261227": ["17:00", "SMX Season Preview", "SuperMotocross", "NBC, Peacock", null, "smx"],
+  "20261229": ["10:00", "Tulsa Shootout", "Micro Sprints", "FloRacing", "Tulsa Expo Raceway", "micro-sprints"],
+  "20261230": ["10:00", "Tulsa Shootout", "Micro Sprints", "FloRacing", "Tulsa Expo Raceway", "micro-sprints"],
+  "20261231": ["10:00", "Tulsa Shootout", "Micro Sprints", "FloRacing", "Tulsa Expo Raceway", "micro-sprints"],
+  "20270101": ["10:00", "Tulsa Shootout", "Micro Sprints", "FloRacing", "Tulsa Expo Raceway", "micro-sprints"],
+  "20270102": ["10:00", "Tulsa Shootout · Championship Day", "Micro Sprints", "FloRacing", "Tulsa Expo Raceway", "micro-sprints"],
+  "20270416": [null, "Jeddah E-Prix · Round 6", "Formula E", "Disney+, ESPN+", "Jeddah Corniche Circuit", "formula-e"],
+  "20270417": [null, "Jeddah E-Prix · Round 7", "Formula E", "Disney+, ESPN+", "Jeddah Corniche Circuit", "formula-e"]
+};
+
+function additionalRacingEvents(date) {
+  if (!Object.hasOwn(ADDITIONAL_RACING_EVENTS, date)) return [];
+  const entry = ADDITIONAL_RACING_EVENTS[date];
+  const [time, name, series, network, venue, racingSeries] = entry;
+  const day = date.replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3");
+  return [{
+    id: `${racingSeries}-${date}`, sport: "Racing", league: series, series, name, network,
+    venue, racingSeries, startTime: time ? `${day}T${time}:00-05:00` : null,
+    status: "Scheduled"
+  }];
+}
+
 async function getBaseGames(sportKey, config, date) {
   if (Array.isArray(config?.leagues)) {
     const results = await Promise.allSettled(
@@ -526,7 +555,7 @@ async function getBaseGames(sportKey, config, date) {
       })
     );
     const games = results.filter((result) => result.status === "fulfilled").flatMap((result) => result.value);
-    if (sportKey === "racing") games.push(...smxRacingEvents(date));
+    if (sportKey === "racing") games.push(...smxRacingEvents(date), ...additionalRacingEvents(date));
     return dedupeGames(games);
   }
 
