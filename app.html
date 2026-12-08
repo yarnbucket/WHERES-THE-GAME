@@ -2374,10 +2374,10 @@ function getPittsburghNflLocalChannel(game){
   return {channel:"Check guide",note:"Check the Pittsburgh guide for local coverage"};
 }
 
-function getViewingSourceDisplay(game,conflictKeys=new Set()){
+function getViewingSourceDisplay(game,conflictKeys=new Set(),hideEspnPlus=false){
   const localNfl=selectedProvider==="directv"?getPittsburghNflLocalChannel(game):null;
   const directv=localNfl||getDirectvDisplay(game,conflictKeys);
-  const streams=getStreamingServices(game);
+  const streams=getStreamingServices(game).filter(service=>!hideEspnPlus||service!=="ESPN+");
   const network=(game.broadcast||game.network||"").trim();
   const hasDirectv=Boolean(localNfl)||hasDirectvChannel(game);
 
@@ -2451,7 +2451,7 @@ function getViewingSourceDisplay(game,conflictKeys=new Set()){
       };
     }
 
-    if(streams.length && !network){
+    if(streams.length && (!network || hideEspnPlus && getStreamingServices(game).includes("ESPN+"))){
       return{
         label:"STREAMING",
         channel:streams[0],
@@ -2473,8 +2473,7 @@ function getViewingSourceDisplay(game,conflictKeys=new Set()){
   return{label:"DIRECTV",channel:directv.channel,note:directv.note,streams};
 }
 
-function renderStreamingBadges(game){
-  const streams=getStreamingServices(game);
+function renderStreamingBadges(streams){
   if(!streams.length)return "";
   return `<div class="stream-badges">${streams.map(name=>`<span>${name}</span>`).join("")}</div>`;
 }
@@ -3393,12 +3392,12 @@ function compactGolfTitle(game){
   return `<span class="compact-golf-title" title="${escapeHtml(fullName)}">${escapeHtml(title)}${game.league?`<small>${escapeHtml(game.league)}</small>`:""}</span>`;
 }
 
-function renderCompactGame(game,conflicts,openGames){
+function renderCompactGame(game,conflicts,openGames,hideEspnPlus=false){
   const key=escapeHtml(encodeURIComponent(gameIdentityKey(game)));
   const live=isLiveGame(game)&&!isCompletedGame(game);
   const away=live?liveScore(game.awayScore):"",home=live?liveScore(game.homeScore):"";
   const score=away!==""&&home!==""?` ${away}–${home}`:"";
-  const source=getViewingSourceDisplay(game,conflicts);
+  const source=getViewingSourceDisplay(game,conflicts,hideEspnPlus);
   const channel=source.channel&&source.channel!=="—"?source.channel:(game.broadcast||game.network||"—");
   const numbers=compactChannelNumbers(source,channel);
   const channelText=numbers.length
@@ -3419,17 +3418,28 @@ function renderCompactGame(game,conflicts,openGames){
       <span class="compact-matchup">${sportBadge(game._sportKey,sport,true)}${matchup}</span>
       <span class="compact-channel" title="${escapeHtml(source.channelCaption?source.note:(game.broadcast||game.network||source.label))}">${channelText}${source.channelCaption?`<small class="compact-channel-caption">${escapeHtml(source.channelCaption)}</small>`:""}</span>
     </summary>
-    ${renderGame(game,conflicts)}
+    ${renderGame(game,conflicts,hideEspnPlus)}
   </details>`;
+}
+
+function whatsOnListingType(game){
+  const televised=isTelevisedGame(game);
+  if(selectedViewingMode!=="standard")return televised?"card":null;
+  const source=getViewingSourceDisplay(game);
+  const streams=getStreamingServices(game);
+  const hasOtherStream=streams.some(service=>service!=="ESPN+");
+  const espnOnly=(source.channel==="ESPN+"||isEspnPlusOnly(game)&&!televised)&&!hasOtherStream;
+  if(espnOnly)return showEspnPlus?"espn":null;
+  return televised||streams.includes("Prime")||streams.includes("YouTube")?"card":null;
 }
 
 function renderWhatsOn(games){
   const sorted=sortWhatsOnGames(remainingGames(games),whatsOnSort);
   const groups=new Map(),rows=[],cards=[];
   for(const game of sorted){
-    const televised=isTelevisedGame(game);
-    if(!televised && (selectedViewingMode!=="standard" || !showEspnPlus || !isEspnPlusOnly(game)))continue;
-    if(televised || isFavorite(game) || profileAffinity(game).love){
+    const listing=whatsOnListingType(game);
+    if(!listing)continue;
+    if(listing==="card" || isFavorite(game) || profileAffinity(game).love){
       cards.push(game);
       rows.push({game});
       continue;
@@ -3446,8 +3456,9 @@ function renderWhatsOn(games){
   const openGroups=new Set(Array.from(gamesList.querySelectorAll("details[data-espn-group][open]"),el=>el.dataset.espnGroup));
   const openGames=new Set(Array.from(gamesList.querySelectorAll("details[data-compact-game][open]"),el=>el.dataset.compactGame));
   const conflicts=directvNationalConflictKeys(cards);
+  const hideEspnPlus=selectedViewingMode==="standard"&&!showEspnPlus;
   const body=rows.map(row=>{
-    if(row.game)return whatsOnView==="compact"?renderCompactGame(row.game,conflicts,openGames):renderGame(row.game,conflicts);
+    if(row.game)return whatsOnView==="compact"?renderCompactGame(row.game,conflicts,openGames,hideEspnPlus):renderGame(row.game,conflicts,hideEspnPlus);
     const choices=row.items.map(game=>{
       const name=game.name||[game.away,game.home].filter(Boolean).join(" at ")||"Event";
       return `<button type="button" class="espn-choice" data-game-key="${escapeHtml(encodeURIComponent(gameIdentityKey(game)))}" aria-label="Add ${escapeHtml(name)} to favorites"><span aria-hidden="true">☆</span><span>${escapeHtml(name)}</span></button>`;
@@ -3781,8 +3792,8 @@ function renderLoveTeamButtons(game){
     return `<button type="button" class="love-team-button" data-love-side="${side}" aria-label="LOVE ${escapeHtml(name)}" aria-pressed="${active}"><span aria-hidden="true">${active?"♥":"♡"}</span> ${escapeHtml(shortTeamName(game,side))}</button>`;
   }).join("");
 }
-function renderGame(game,conflictKeys){
-  const d=getViewingSourceDisplay(game,conflictKeys),favorite=isFavorite(game),gameKey=encodeURIComponent(gameIdentityKey(game));
+function renderGame(game,conflictKeys,hideEspnPlus=false){
+  const d=getViewingSourceDisplay(game,conflictKeys,hideEspnPlus),favorite=isFavorite(game),gameKey=encodeURIComponent(gameIdentityKey(game));
   const affinity=profileAffinity(game),notificationPrefs=getActiveProfile().notifications||{};
   const teamPalette=lovedTeamCardPalette(game);
   const live=!isCompletedGame(game)&&isLiveGame(game);
@@ -3837,7 +3848,7 @@ function renderGame(game,conflictKeys){
       <span class="game-sport">${sportLine}</span>
       ${venue?`<div class="game-venue"><span class="venue-glyph">◉</span>${escapeHtml(venue)}</div>`:""}
     </div>
-    ${renderStreamingBadges(game)}
+    ${renderStreamingBadges(d.streams)}
   </article>`
 }
 function googleGameSearch(game){
