@@ -990,6 +990,7 @@
   position:absolute;left:14px;top:50%;transform:translateY(-50%);
   pointer-events:none;font-size:18px;color:#8bd4ff
 }
+.game-search::-webkit-search-cancel-button{display:none}
 .game-search-clear{
   position:absolute;right:8px;top:50%;transform:translateY(-50%);
   width:32px;height:32px;border:0;border-radius:50%;
@@ -1811,7 +1812,8 @@ function gameMatchesSearch(game,q){
   const haystack=gameSearchText(game);
   if(!haystack)return false;
   const terms=q.split(" ").filter(Boolean);
-  return terms.every(term=>haystack.includes(term));
+  const words=haystack.split(" ");
+  return terms.every(term=>words.some(word=>word.startsWith(term)));
 }
 
 function rerenderSchedule(){
