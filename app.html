@@ -1064,8 +1064,7 @@
 .schedule-view-setting{margin:0 0 12px 6px;min-height:36px;padding:4px 8px;border-radius:6px;color:#f4faff;background:#0b2133}
 .compact-matchup,.compact-team{display:flex;align-items:center;gap:4px;min-width:0;font-size:12px;font-weight:750}
 .compact-team{flex:1;overflow:hidden}
-.compact-team>span:last-child{min-width:0;overflow-wrap:anywhere;line-height:1.15}
-.compact-team .compact-long-name{font-size:11px}
+.compact-team-name{flex:1;min-width:0;overflow:hidden;overflow-wrap:normal;word-break:normal;line-height:1.15;max-height:2.3em}
 .compact-golf-title{min-width:0;overflow-wrap:anywhere}
 .compact-golf-title small{display:block;color:#a9c0d3;font-size:10px}
 @media(max-width:360px){.compact-team .team-mark{width:14px;height:14px}}
@@ -1092,7 +1091,7 @@
 :root[data-wtg-layout="desktop"] .whats-compact-section{--compact-columns:7rem minmax(0,1fr) 5rem}
 :root[data-wtg-layout="desktop"] :is(.games.compact-schedule,.whats-compact-section .whats-schedule-sticky){max-width:none}
 :root[data-wtg-layout="desktop"] .compact-game>summary,:root[data-wtg-layout="desktop"] .espn-group-summary{min-height:52px;padding-inline:12px;gap:10px}
-:root[data-wtg-layout="desktop"] .compact-time,:root[data-wtg-layout="desktop"] .compact-matchup,:root[data-wtg-layout="desktop"] .compact-team,:root[data-wtg-layout="desktop"] .compact-team .compact-long-name{font-size:15px}
+:root[data-wtg-layout="desktop"] .compact-time,:root[data-wtg-layout="desktop"] .compact-matchup,:root[data-wtg-layout="desktop"] .compact-team{font-size:15px}
 :root[data-wtg-layout="desktop"] .compact-team .team-mark{width:24px;height:24px}
 :root[data-wtg-layout="desktop"] .espn-group-summary .sport-badge,:root[data-wtg-layout="desktop"] .espn-group-source{font-size:14px}
 :root[data-wtg-layout="desktop"] .app:has(.compact-schedule){padding-bottom:16px}
@@ -3379,11 +3378,56 @@ function compactChannelNumbers(source,channel){
   return parts.every(part=>/^\d+(?:-\d+)?$/.test(part))?parts:[];
 }
 
+const COMPACT_STATE_NAMES={
+  Alabama:"AL",Alaska:"AK",Arizona:"AZ",Arkansas:"AR",California:"CA",Colorado:"CO",Connecticut:"CT",
+  Delaware:"DE",Florida:"FL",Georgia:"GA",Hawaii:"HI",Idaho:"ID",Illinois:"IL",Indiana:"IN",Iowa:"IA",
+  Kansas:"KS",Kentucky:"KY",Louisiana:"LA",Maine:"ME",Maryland:"MD",Massachusetts:"MA",Michigan:"MI",
+  Minnesota:"MN",Mississippi:"MS",Missouri:"MO",Montana:"MT",Nebraska:"NE",Nevada:"NV",
+  "New Hampshire":"NH","New Jersey":"NJ","New Mexico":"NM","New York":"NY","North Carolina":"NC",
+  "North Dakota":"ND",Ohio:"OH",Oklahoma:"OK",Oregon:"OR",Pennsylvania:"PA","Rhode Island":"RI",
+  "South Carolina":"SC","South Dakota":"SD",Tennessee:"TN",Texas:"TX",Utah:"UT",Vermont:"VT",
+  Virginia:"VA",Washington:"WA","West Virginia":"WV",Wisconsin:"WI",Wyoming:"WY"
+};
+const compactStatePattern=new RegExp(`^(?:${Object.keys(COMPACT_STATE_NAMES).join("|")})(?= |$)`,"i");
+const compactStateAbbreviation=new Map(Object.entries(COMPACT_STATE_NAMES).map(([name,code])=>[name.toLowerCase(),code]));
+const COMPACT_TEAM_ALIASES={
+  "Mississippi Valley State":"MVSU",
+  "North Carolina Central":"NCCU",
+  "UT Rio Grande Valley":"UTRGV",
+  "Northwestern":"N’western",
+  "Blackhawks":"B’hawks"
+};
+
+function compactTeamNameOptions(name){
+  const state=name.match(compactStatePattern)?.[0];
+  const stateShort=state?name.replace(state,compactStateAbbreviation.get(state.toLowerCase())):name;
+  const words=stateShort.split(/[\s-]+/).filter(Boolean);
+  const initials=words.length>1?words.map(word=>Array.from(word)[0]).join(""):"";
+  const preferred=state&&state!==name?stateShort:name;
+  return [...new Set([preferred,COMPACT_TEAM_ALIASES[name],stateShort,initials].filter(Boolean))];
+}
+
+const compactTeamNameObserver=new ResizeObserver(entries=>{
+  for(const {target} of entries){
+    const name=target.dataset.compactName;
+    const fits=()=>target.scrollWidth<=target.clientWidth&&target.scrollHeight<=target.clientHeight+1;
+    for(const label of compactTeamNameOptions(name)){
+      target.textContent=label;
+      if(fits())break;
+    }
+    if(fits())continue;
+    const letters=Array.from(target.textContent);
+    while(letters.length>1&&!fits()){
+      letters.pop();
+      target.textContent=letters.join("")+".";
+    }
+  }
+});
+
 function compactMatchupTeam(game,side){
-  const fullName=shortTeamName(game,side);
-  const name=fullName==="Northwestern"?"N’western":fullName;
-  const longWord=name.split(/\s+/).some(word=>word.length>=10);
-  return `<span class="compact-team"><span class="team-mark">${teamBadge(game,side)}</span><span class="${longWord?"compact-long-name":""}" title="${escapeHtml(fullName)}">${escapeHtml(name)}</span></span>`;
+  const name=shortTeamName(game,side);
+  const fullName=game[side]||name;
+  return `<span class="compact-team"><span class="team-mark">${teamBadge(game,side)}</span><span class="compact-team-name" data-compact-name="${escapeHtml(name)}" title="${escapeHtml(fullName)}" aria-label="${escapeHtml(fullName)}">${escapeHtml(name)}</span></span>`;
 }
 
 function compactGolfTitle(game){
@@ -3485,6 +3529,8 @@ function renderWhatsOn(games){
     gamesList.querySelector(".espn-visibility")?.focus();
   });
   scheduleTitle.textContent=`${selectedViewingMode==="standard"?"":VIEWING_MODES[selectedViewingMode].label+" \u2022 "}What's On (${cards.length})`;
+  compactTeamNameObserver.disconnect();
+  gamesList.querySelectorAll("[data-compact-name]").forEach(label=>compactTeamNameObserver.observe(label));
   updateDateMeta();
 }
 
