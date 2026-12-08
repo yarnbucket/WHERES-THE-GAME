@@ -3112,7 +3112,7 @@ function sortProGames(games){
 
 function proFilterMatches(game,filter){
   if(filter==="all")return true;
-  if(filter==="smx")return ["smx","arenacross"].includes(game.racingSeries);
+  if(filter==="smx")return ["smx","arenacross","motocross"].includes(game.racingSeries);
   if(filter==="formula-e"||filter==="micro-sprints")return game.racingSeries===filter;
   if(filter==="topteams")return isTopProGame(game);
   if(filter==="national")return isMajorCollegeTV(game);
@@ -3346,7 +3346,7 @@ function sportVisual(key){
 }
 
 function sportBadge(key,label,compact=false,game){
-  const [icon,accent]=["smx","arenacross"].includes(game?.racingSeries)?["🏍️","red"]:sportVisual(key);
+  const [icon,accent]=["smx","arenacross","motocross"].includes(game?.racingSeries)?["🏍️","red"]:sportVisual(key);
   const name=({ncaab:"NCAA Men's Basketball",ncaaw:"NCAA Women's Basketball",nhl:"NHL Hockey",mlb:"MLB Baseball",nfl:"NFL Football",nba:"NBA Basketball",wnba:"WNBA Basketball"})[key]||label;
   const division=collegeBadgeDivision(key,game);
   const divisionLabel=division==="W"?"Women":"Men";
