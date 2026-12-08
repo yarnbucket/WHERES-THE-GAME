@@ -1156,6 +1156,7 @@
 .sport-tabs button:is([data-sport="collegesoccer"],[data-sport="collegevolleyball"])::after{content:"";position:absolute;inset:auto 8px 3px;height:2px;border-radius:2px;background:var(--menu-division-accent,linear-gradient(90deg,#a9dcff 50%,#ffb7d5 50%));pointer-events:none}
 .sport-tabs button:has(.sport-tab-icon){display:inline-flex;align-items:center;justify-content:center;gap:.35em}
 .sport-tab-icon{flex:none;line-height:1}
+.app:not(.week-mode):has(#sportTabs button[data-sport="whats-on"].active):has(#gamesList > .whats-section) > .section-head{display:none}
 </style>
 </head>
 <body>
