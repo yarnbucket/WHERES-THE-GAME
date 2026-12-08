@@ -3912,6 +3912,9 @@ const globalSearchMatches=document.getElementById("globalSearchMatches");
 let globalSearchGeneration=0;
 let globalSearchSnapshot=null;
 let globalSearchPending=false;
+let globalSearchTeams=null;
+let globalSearchTimer;
+let globalSearchController;
 
 function renderGlobalSearch(){
   const query=normalizeGameSearchText(gameSearchInput.value);
@@ -3929,6 +3932,12 @@ function renderGlobalSearch(){
       }
     }
   }
+  const teamMatches=new Set();
+  for(const game of globalSearchTeams?.games||[]){
+    const key=gameIdentityKey(game);
+    teamMatches.add(key);
+    if(!upcoming.has(key)&&Date.parse(game.startTime)>=now.getTime())upcoming.set(key,game);
+  }
   for(const game of currentGames){
     const start=new Date(game.startTime);
     if(!Number.isFinite(start.getTime())||toApiDate(start)<today)continue;
@@ -3938,13 +3947,13 @@ function renderGlobalSearch(){
   }
   const games=[...upcoming.values()].filter(profileAllowsGame);
   const conflicts=directvNationalConflictKeys(games);
-  const matches=games.filter(game=>gameMatchesSearch(game,query))
+  const matches=games.filter(game=>teamMatches.has(gameIdentityKey(game))||gameMatchesSearch(game,query))
     .sort((a,b)=>Date.parse(a.startTime)-Date.parse(b.startTime));
-  const complete=days.length>=7&&days.every(([,feeds])=>liveSports.every(sport=>Array.isArray(feeds[sport.id])));
+  const matchesText=count=>count ? count+" "+(count===1?"match":"matches") : "No upcoming matches";
   const count=matches.length;
   globalSearchStatus.textContent=globalSearchPending
     ? "Checking upcoming schedules…"
-    : `${count ? count+" "+(count===1?"match":"matches") : "No upcoming matches"}${complete ? "" : " · Some schedules are unavailable"}`;
+    : `${matchesText(count)}${globalSearchTeams && !globalSearchTeams.partial ? " · Team schedules up to 14 days" : " · Some team schedules are unavailable"}`;
   globalSearchMatches.innerHTML=matches.map(game=>{
     const date=new Date(game.startTime);
     const day=toApiDate(date);
@@ -3960,6 +3969,9 @@ function renderGlobalSearch(){
 
 async function updateGlobalSearch(){
   const generation=++globalSearchGeneration;
+  clearTimeout(globalSearchTimer);
+  globalSearchController?.abort();
+  globalSearchTeams=null;
   const hasText=Boolean(gameSearchInput.value.trim());
   gameSearchClear.classList.toggle("visible",hasText);
   globalSearchResults.hidden=!hasText;
@@ -3972,11 +3984,31 @@ async function updateGlobalSearch(){
   }
   globalSearchPending=true;
   renderGlobalSearch();
-  const snapshot=await loadScheduleSnapshot();
-  if(generation!==globalSearchGeneration)return;
-  globalSearchSnapshot=snapshot;
-  globalSearchPending=false;
-  renderGlobalSearch();
+  loadScheduleSnapshot().then(snapshot=>{
+    if(generation!==globalSearchGeneration)return;
+    globalSearchSnapshot=snapshot;
+    renderGlobalSearch();
+  });
+  globalSearchTimer=setTimeout(async()=>{
+    const controller=new AbortController();
+    globalSearchController=controller;
+    const timeout=setTimeout(()=>controller.abort(),65_000);
+    try{
+      const query=encodeURIComponent(gameSearchInput.value.trim().slice(0,100));
+      const response=await fetch(`${API_BASE}/resolve/search-schedule?q=${query}`,{signal:controller.signal});
+      if(!response.ok)throw new Error("Team schedule search unavailable");
+      const data=await response.json();
+      if(generation===globalSearchGeneration&&data.days===14&&Array.isArray(data.games))globalSearchTeams=data;
+    }catch{
+      // Keep any cached and currently loaded matches visible.
+    }finally{
+      clearTimeout(timeout);
+      if(generation===globalSearchGeneration){
+        globalSearchPending=false;
+        renderGlobalSearch();
+      }
+    }
+  },400);
 }
 
 gameSearchInput.addEventListener("input",updateGlobalSearch);

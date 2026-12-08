@@ -512,7 +512,7 @@ async function fetchLeagueTeams(config) {
     return { sports: results.filter((result) => result.status === "fulfilled").map((result) => result.value) };
   }
   const url = `https://site.api.espn.com/apis/site/v2/sports/${config.sport}/${config.league}/teams?limit=2000`;
-  const response = await fetch(url, { headers: { accept: "application/json", "user-agent": "WTG/0.1H8n" } });
+  const response = await fetch(url, { signal: AbortSignal.timeout(8000), headers: { accept: "application/json", "user-agent": "WTG/0.1H8n" } });
   if (!response.ok) throw new Error(`ESPN teams request failed: ${response.status}`);
   return response.json();
 }
@@ -558,6 +558,7 @@ async function getTeamDirectory(){
         id:String(team.id),sportKey,league:league.label||config.label,leagueKey:league.league,
         name:team.displayName||team.name,
         abbreviation:team.abbreviation||"",
+        searchText:teamSearchText(team),
         logo:team.logos?.[0]?.href||team.logo||"",
         color:String(team.color||"").replace(/^#/,""),
         alternateColor:String(team.alternateColor||"").replace(/^#/,"")
@@ -566,7 +567,7 @@ async function getTeamDirectory(){
   }));
   const seen=new Set();
   const teams=results.filter(result=>result.status==="fulfilled").flatMap(result=>result.value).filter(team=>{
-    const key=`${team.sportKey}:${team.id}`;
+    const key=`${team.sportKey}:${team.leagueKey}:${team.id}`;
     if(!team.name||seen.has(key))return false;
     seen.add(key);return true;
   }).sort((a,b)=>a.name.localeCompare(b.name));
@@ -625,9 +626,9 @@ router.get("/love-schedule",async(req,res)=>{
   }catch(error){console.error("LOVE-team weekly schedule error:",error);return res.status(500).json({status:"error",days:7,count:0,games:[]});}
 });
 
-async function fetchTeamSchedule(config, teamId, season) {
+async function fetchTeamSchedule(config, teamId, season, signal) {
   const url = `https://site.api.espn.com/apis/site/v2/sports/${config.sport}/${config.league}/teams/${encodeURIComponent(teamId)}/schedule?season=${encodeURIComponent(season)}`;
-  const response = await fetch(url, { headers: { accept: "application/json", "user-agent": "WTG/0.1H8n" } });
+  const response = await fetch(url, { signal, headers: { accept: "application/json", "user-agent": "WTG/0.1H8n" } });
   if (!response.ok) throw new Error(`ESPN team schedule request failed: ${response.status}`);
   return response.json();
 }
@@ -655,6 +656,49 @@ async function nextGameForTeam(sportKey, config, team, providerKey) {
   game = resolveGame(game, providerKey);
   return addDirectvGuideData(game, sportKey);
 }
+
+router.get("/search-schedule", async (req, res) => {
+  const days = 14;
+  const query = normalizeSearchValue(String(req.query.q || "").slice(0, 100));
+  if (query.length < 2) return res.json({ status: "ok", days, games: [] });
+  try {
+    const terms = query.split(" ");
+    const matches = (await getTeamDirectory()).filter(team =>
+      terms.every(term => team.searchText.includes(term))
+    );
+    const exactWordMatch = team => terms.every(term => team.searchText.split(" ").includes(term));
+    matches.sort((a, b) => Number(exactWordMatch(b)) - Number(exactWordMatch(a)));
+    const teamLimit = 24;
+    const now = Date.now();
+    const end = now + days * 86400000;
+    // Some leagues identify winter schedules by the year in which their season ends.
+    const years = [...new Set([new Date(now).getUTCFullYear(), new Date(end).getUTCFullYear() + 1, new Date(end).getUTCFullYear()])];
+    const requests = matches.slice(0, teamLimit).flatMap(team => years.map(season => ({ team, season })));
+    const games = new Map();
+    const successfulTeams = new Set();
+    const teamKey = team => `${team.sportKey}:${team.leagueKey}:${team.id}`;
+    for (let offset = 0; offset < requests.length; offset += 12) {
+      await Promise.allSettled(requests.slice(offset, offset + 12).map(async ({ team, season }) => {
+        const config = { ...SPORTS[team.sportKey], league: team.leagueKey, label: team.league };
+        const data = await fetchTeamSchedule(config, team.id, season, AbortSignal.timeout(5000));
+        successfulTeams.add(teamKey(team));
+        for (const event of scheduleEvents(data)) {
+          const start = Date.parse(event.date);
+          if (!(start >= now && start < end) || event.status?.type?.completed || event.status?.type?.state === "post") continue;
+          const key = `${team.sportKey}:${event.id || event.uid || event.date}`;
+          if (games.has(key)) continue;
+          const game = { ...normalizeEvent(event, config.label, {}), _sportKey: team.sportKey };
+          games.set(key, resolveGame(game, "directv"));
+        }
+      }));
+    }
+    const partial = matches.length > teamLimit || successfulTeams.size < Math.min(matches.length, teamLimit);
+    return res.json({ status: "ok", days, partial, games: [...games.values()] });
+  } catch (error) {
+    console.error("Team schedule search error:", error);
+    return res.status(500).json({ status: "error", days, games: [] });
+  }
+});
 
 router.get("/next", async (req, res) => {
   const query = String(req.query.q || "").trim();
