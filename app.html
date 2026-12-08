@@ -1142,6 +1142,18 @@
 .search-game-dialog header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
 .search-game-dialog h2{font-size:1rem;margin:0}
 .search-game-dialog button[data-search-back]{min-height:44px;padding:0 12px}
+.sport-tabs button:is([data-sport="ncaab"],[data-sport="cbaseball"]),.college-filter-strip button[data-college-filter="men"]{--menu-division-accent:#a9dcff}
+.sport-tabs button:is([data-sport="ncaaw"],[data-sport="softball"]),.college-filter-strip button[data-college-filter="women"]{--menu-division-accent:#ffb7d5}
+.sport-tabs button:is([data-sport="ncaab"],[data-sport="cbaseball"]),
+.college-filter-strip button[data-college-filter="men"],
+.sport-tabs button:is([data-sport="ncaaw"],[data-sport="softball"]),
+.college-filter-strip button[data-college-filter="women"],
+.sport-tabs button:is([data-sport="collegesoccer"],[data-sport="collegevolleyball"]){position:relative}
+.sport-tabs button:is([data-sport="ncaab"],[data-sport="cbaseball"])::after,
+.college-filter-strip button[data-college-filter="men"]::after,
+.sport-tabs button:is([data-sport="ncaaw"],[data-sport="softball"])::after,
+.college-filter-strip button[data-college-filter="women"]::after,
+.sport-tabs button:is([data-sport="collegesoccer"],[data-sport="collegevolleyball"])::after{content:"";position:absolute;inset:auto 8px 3px;height:2px;border-radius:2px;background:var(--menu-division-accent,linear-gradient(90deg,#a9dcff 50%,#ffb7d5 50%));pointer-events:none}
 </style>
 </head>
 <body>
