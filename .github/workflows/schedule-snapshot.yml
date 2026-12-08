@@ -1,0 +1,31 @@
+name: Publish WTG schedule snapshot
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 9,15,21 * * *'
+permissions:
+  contents: write
+concurrency:
+  group: wtg-schedule-snapshot
+jobs:
+  snapshot:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build schedule data
+        run: node scripts/build-schedule-snapshot.mjs "$RUNNER_TEMP/schedule-snapshot.json"
+      - name: Publish static schedule data
+        run: |
+          if git fetch origin wtg-schedules; then
+            git switch -c wtg-schedules FETCH_HEAD
+          else
+            git switch --orphan wtg-schedules
+          fi
+          cp "$RUNNER_TEMP/schedule-snapshot.json" schedule-snapshot.json
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add schedule-snapshot.json
+          git commit -m 'Refresh WTG schedule snapshot'
+          git push origin HEAD:refs/heads/wtg-schedules
