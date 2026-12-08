@@ -536,8 +536,19 @@ function extractTeams(data) {
   });
 }
 
+const TEAM_SEARCH_NICKNAMES = {
+  "pittsburgh penguins": "Pens",
+  "montreal canadiens": "Habs",
+  "toronto maple leafs": "Leafs",
+  "pittsburgh pirates": "Bucs",
+  "philadelphia 76ers": "Sixers",
+  "pittsburgh panthers": "Pitt",
+  "west virginia mountaineers": "WVU"
+};
+
 function teamSearchText(team) {
-  return normalizeSearchValue([team?.displayName, team?.shortDisplayName, team?.name, team?.nickname, team?.location, team?.abbreviation].filter(Boolean).join(" "));
+  const alias = TEAM_SEARCH_NICKNAMES[normalizeSearchValue(team?.displayName)];
+  return normalizeSearchValue([alias, team?.displayName, team?.shortDisplayName, team?.name, team?.nickname, team?.location, team?.abbreviation].filter(Boolean).join(" "));
 }
 
 function teamMatchesNextSearch(team, query) {
@@ -664,7 +675,7 @@ router.get("/search-schedule", async (req, res) => {
   try {
     const terms = query.split(" ");
     const matches = (await getTeamDirectory()).filter(team =>
-      terms.every(term => team.searchText.includes(term))
+      terms.every(term => team.searchText.split(" ").some(word => word.startsWith(term)))
     );
     const exactWordMatch = team => terms.every(term => team.searchText.split(" ").includes(term));
     matches.sort((a, b) => Number(exactWordMatch(b)) - Number(exactWordMatch(a)));
