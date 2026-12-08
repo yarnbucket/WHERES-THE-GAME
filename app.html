@@ -2502,7 +2502,7 @@ function renderStreamingBadges(streams){
 const STREAMING_SERVICES=[
   {name:"Netflix",tokens:["netflix"]},
   {name:"Apple TV",tokens:["apple tv+","apple tv plus","apple tv"]},
-  {name:"Prime",tokens:["prime video","amazon prime"]},
+  {name:"PRIME",tokens:["prime video","amazon prime"]},
   {name:"Peacock",tokens:["peacock"]},
   {name:"Paramount+",tokens:["paramount+","paramount plus"]},
   {name:"SEC Network+",tokens:["secn+","sec network+"]},
@@ -3512,7 +3512,7 @@ function whatsOnListingType(game){
   const hasOtherStream=streams.some(service=>service!=="ESPN+");
   const espnOnly=(source.channel==="ESPN+"||isEspnPlusOnly(game)&&!televised)&&!hasOtherStream;
   if(espnOnly)return showEspnPlus?"espn":null;
-  return televised||streams.includes("Prime")||streams.includes("YouTube")?"card":null;
+  return televised||streams.includes("PRIME")||streams.includes("YouTube")?"card":null;
 }
 
 function renderWhatsOn(games){
