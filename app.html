@@ -1087,9 +1087,10 @@
 .game-card-footer{display:flex;align-items:center;flex-wrap:wrap;border-top:1px solid #294e69}
 .game-card .game-card-footer .game-sport{flex:0 1 auto!important}
 .game-card .game-card-footer .game-venue{border:0!important}
-.compact-basketball-division{display:grid;place-items:center;box-sizing:border-box;width:12px;height:12px;margin:2px auto 0;border:1px solid;border-radius:3px;color:#fff;font-size:9px;font-weight:900;line-height:1;letter-spacing:0}
-.compact-basketball-division[data-division="M"]{border-color:#a9dcff}
-.compact-basketball-division[data-division="W"]{border-color:#ffb7d5}
+.compact-college-division{display:grid;place-items:center;box-sizing:border-box;width:12px;height:12px;margin:2px auto 0;border:1px solid;border-radius:3px;color:#fff;font-size:9px;font-weight:900;line-height:1;letter-spacing:0}
+.sport-badge[data-division="M"]{--division-color:#a9dcff;border-left-color:var(--division-color)}
+.sport-badge[data-division="W"]{--division-color:#ffb7d5;border-left-color:var(--division-color)}
+.sport-badge .compact-college-division{border-color:var(--division-color)}
 :root[data-wtg-layout="desktop"] .whats-compact-section{--compact-columns:7rem minmax(0,1fr) 5rem}
 :root[data-wtg-layout="desktop"] :is(.games.compact-schedule,.whats-compact-section .whats-schedule-sticky){max-width:none}
 :root[data-wtg-layout="desktop"] .compact-game>summary,:root[data-wtg-layout="desktop"] .espn-group-summary{min-height:52px;padding-inline:12px;gap:10px}
@@ -3300,7 +3301,19 @@ function isEspnPlusOnly(game){
   return /\bespn\s*(?:\+|plus\b)/i.test(sources) && !withoutEspnPlus(sources).replace(/[\s,;|/&+•]+/g,"");
 }
 
-function sportBadge(key,label,compact=false){
+function collegeBadgeDivision(key,game){
+  const fixed={ncaab:"M",ncaaw:"W",cbaseball:"M",softball:"W"};
+  if(fixed[key])return fixed[key];
+  if(key!=="collegevolleyball"&&key!=="collegesoccer")return "";
+  for(const value of [game?.gender,game?.league]){
+    const text=String(value||"").toLowerCase();
+    if(/^(w|female)$|\b(women|womens)\b/.test(text))return "W";
+    if(/^(m|male)$|\b(men|mens)\b/.test(text))return "M";
+  }
+  return "";
+}
+
+function sportBadge(key,label,compact=false,game){
   const group=SPORT_CATALOG.find(s=>s.id===key)?.group;
   const families={Football:["🏈","amber"],Basketball:["🏀","violet"],Hockey:["🏒","ice"],Baseball:["⚾","red"],
     Soccer:["⚽","ice"],Softball:["🥎","amber"],Golf:["⛳","ice"],Tennis:["🎾","amber"],Motorsports:["🏎️","red"]};
@@ -3309,8 +3322,9 @@ function sportBadge(key,label,compact=false){
     wrestling:"🤼",prowrestling:"🤼",fieldhockey:"🏑",waterpolo:"🤽",olympics:"🏅"};
   const [icon,accent]=families[group]||[other[key]||"🏅","silver"];
   const name=({ncaab:"NCAA Men's Basketball",ncaaw:"NCAA Women's Basketball",nhl:"NHL Hockey",mlb:"MLB Baseball",nfl:"NFL Football",nba:"NBA Basketball",wnba:"WNBA Basketball"})[key]||label;
-  const division=key==="ncaab"?"M":key==="ncaaw"?"W":"";
-  return `<b class="sport-badge accent-${accent}"><i aria-hidden="true">${icon}</i> <span class="sport-badge-label">${escapeHtml(name)}</span>${compact&&division?`<small class="compact-basketball-division" data-division="${division}" aria-hidden="true">${division}</small>`:""}</b>`;
+  const division=collegeBadgeDivision(key,game);
+  const divisionLabel=division==="W"?"Women":"Men";
+  return `<b class="sport-badge accent-${accent}"${division?` data-division="${division}"`:""}><i aria-hidden="true">${icon}</i> <span class="sport-badge-label">${escapeHtml(name)}</span>${compact&&division?`<small class="compact-college-division" title="${divisionLabel}" aria-label="${divisionLabel}">${division}</small>`:""}</b>`;
 }
 let showEspnPlus=localStorage.getItem("wtg-show-espn-plus")!=="off";
 let whatsOnView=localStorage.getItem("wtg-whats-on-view")==="cards"?"cards":"compact";
@@ -3461,7 +3475,7 @@ function renderCompactGame(game,conflicts,openGames,hideEspnPlus=false){
   return `<details class="compact-game${palette?" compact-love":""}"${colors} data-compact-game="${key}"${openGames.has(key)?" open":""}>
     <summary>
       <span class="compact-time">${live?`<b>LIVE</b>${score}`:escapeHtml(formatTime(game.startTime).replace(/\s+ET$/,""))}</span>
-      <span class="compact-matchup">${sportBadge(game._sportKey,sport,true)}${matchup}</span>
+      <span class="compact-matchup">${sportBadge(game._sportKey,sport,true,game)}${matchup}</span>
       <span class="compact-channel" title="${escapeHtml(source.channelCaption?source.note:(game.broadcast||game.network||source.label))}">${channelText}${source.channelCaption?`<small class="compact-channel-caption">${escapeHtml(source.channelCaption)}</small>`:""}</span>
     </summary>
     ${renderGame(game,conflicts,hideEspnPlus)}
@@ -3491,7 +3505,7 @@ function renderWhatsOn(games){
       continue;
     }
     const sport=game._sportKey||game.sport||"Sports";
-    const key=JSON.stringify([sport,Date.parse(game.startTime)]);
+    const key=JSON.stringify([sport,Date.parse(game.startTime),collegeBadgeDivision(sport,game)]);
     if(!groups.has(key)){
       const group={key,sport,items:[]};
       groups.set(key,group);
@@ -3510,7 +3524,7 @@ function renderWhatsOn(games){
       return `<button type="button" class="espn-choice" data-game-key="${escapeHtml(encodeURIComponent(gameIdentityKey(game)))}" aria-label="Add ${escapeHtml(name)} to favorites"><span aria-hidden="true">☆</span><span>${escapeHtml(name)}</span></button>`;
     }).join("");
     const time=formatTime(row.items[0].startTime);
-    const sport=sportBadge(row.sport,sportLabels[row.sport]||row.sport);
+    const sport=sportBadge(row.sport,sportLabels[row.sport]||row.sport,false,row.items[0]);
     const count=`${row.items.length} ${row.items.length===1?"game":"games"}`;
     const summary=whatsOnView==="compact"
       ?`<summary class="espn-group-summary"><span class="compact-time">${time.replace(/\s+ET$/,"")}</span>${sport}<span class="espn-group-source">ESPN+<small>${count}</small><span class="espn-group-arrow" aria-hidden="true">&#9656;</span></span></summary>`
@@ -3853,7 +3867,7 @@ function renderGame(game,conflictKeys,hideEspnPlus=false){
   const shouldAlert=notificationPrefs.enabled&&affinity.love&&(!notificationPrefs.confirmedViewingOnly||confirmedSource);
   const rivalry=shouldAlert&&affinity.hate&&notificationPrefs.rivalryAlerts;
   const profileTags=`${affinity.love?'<span class="profile-tag love">❤️ LOVE</span>':""}${affinity.hate?'<span class="profile-tag hate">💢 HATE</span>':""}${rivalry?'<span class="profile-tag love">⚡ RIVALRY</span>':""}`;
-  const sportLine=sportBadge(game._sportKey||selectedSport,baseSportLabel)+(game.series?` • ${escapeHtml(game.series)}`:"")+profileTags;
+  const sportLine=sportBadge(game._sportKey||selectedSport,baseSportLabel,false,game)+(game.series?` • ${escapeHtml(game.series)}`:"")+profileTags;
   const network=game.broadcast||game.network||"Broadcast information unavailable";
   const venue=game.venue||"";
   const eventTitle=game.name||"Event";
