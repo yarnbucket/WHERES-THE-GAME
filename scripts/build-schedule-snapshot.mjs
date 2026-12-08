@@ -12,7 +12,7 @@ const parts = new Intl.DateTimeFormat("en-US", {
 }).formatToParts(now);
 const part = type => parts.find(item => item.type === type).value;
 const today = new Date(Date.UTC(+part("year"), +part("month") - 1, +part("day")));
-const dates = Array.from({ length: 3 }, (_, offset) =>
+const dates = Array.from({ length: 7 }, (_, offset) =>
   new Date(today.getTime() + offset * 86400000).toISOString().slice(0, 10).replaceAll("-", ""));
 
 await fetch(`${api}/health`, { signal: AbortSignal.timeout(65000) }).catch(() => null);
