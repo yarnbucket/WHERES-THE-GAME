@@ -1135,6 +1135,11 @@
 .global-search-result{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;width:100%;margin:6px 0;padding:10px 12px;border:1px solid #2b5169;border-radius:10px;background:#0c2232;color:#f0f7fc;text-align:left;font:inherit;cursor:pointer}
 .global-search-result small{grid-column:1;color:#a5c1d5}
 .global-search-result .search-channel{grid-column:2;grid-row:1 / span 2;align-self:center;color:#ffce72;font-weight:800}
+.search-game-dialog{box-sizing:border-box;width:min(calc(100% - 24px),640px);max-height:calc(100dvh - 32px);overflow:auto;padding:14px;border:1px solid #347099;border-radius:18px;background:#0c2232;color:#f0f7fc}
+.search-game-dialog::backdrop{background:#03101bd9}
+.search-game-dialog header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.search-game-dialog h2{font-size:1rem;margin:0}
+.search-game-dialog button[data-search-back]{min-height:44px;padding:0 12px}
 </style>
 </head>
 <body>
@@ -1183,6 +1188,14 @@
   <main class="games" id="gamesList"></main>
   <a class="directv-guide-footer" id="soccerTvReference" href="https://www.livesoccertv.com/schedules/" target="_blank" rel="noopener noreferrer" hidden>Live Soccer TV · Broadcast reference</a>
 </div>
+
+<dialog id="searchGameDialog" class="search-game-dialog" aria-labelledby="searchGameDate">
+  <header>
+    <button type="button" class="navbtn" data-search-back autofocus>‹ Back to results</button>
+    <h2 id="searchGameDate"></h2>
+  </header>
+  <div id="searchGameCard"></div>
+</dialog>
 
 <dialog id="scheduleDateDialog" class="schedule-date-dialog" aria-labelledby="scheduleDateTitle">
   <form id="scheduleDateForm">
@@ -3917,6 +3930,66 @@ let globalSearchPending=false;
 let globalSearchTeams=null;
 let globalSearchTimer;
 let globalSearchController;
+const searchGameDialog=document.getElementById("searchGameDialog");
+const searchGameCard=document.getElementById("searchGameCard");
+const searchGameDate=document.getElementById("searchGameDate");
+let searchResultGames=new Map();
+let searchResultConflicts=new Set();
+let openedSearchGame;
+let openedSearchKey;
+
+function drawSearchGame(){
+  searchGameCard.innerHTML=renderGame(openedSearchGame,searchResultConflicts);
+}
+
+function showSearchGame(key){
+  const game=searchResultGames.get(key);
+  if(!game)return;
+  openedSearchGame=game;
+  openedSearchKey=key;
+  searchGameDate.textContent=formatDate(new Date(game.startTime));
+  drawSearchGame();
+  if(!searchGameDialog.open)searchGameDialog.showModal();
+}
+
+function closeSearchGame(){
+  if(history.state?.wtgSearchGame)history.back();
+  else searchGameDialog.close();
+}
+
+searchGameDialog.querySelector("[data-search-back]").addEventListener("click",closeSearchGame);
+searchGameDialog.addEventListener("cancel",event=>{
+  event.preventDefault();
+  closeSearchGame();
+});
+searchGameDialog.addEventListener("close",()=>{
+  const result=[...globalSearchMatches.querySelectorAll("[data-search-game]")]
+    .find(button=>button.dataset.searchGame===openedSearchKey);
+  result?.focus({preventScroll:true});
+  openedSearchGame=null;
+});
+window.addEventListener("popstate",event=>{
+  if(event.state?.wtgSearchGame)showSearchGame(event.state.wtgSearchGame);
+  else if(searchGameDialog.open)searchGameDialog.close();
+});
+searchGameCard.addEventListener("click",async event=>{
+  const game=openedSearchGame;
+  if(!game)return;
+  if(event.target.closest(".favorite")){
+    toggleFavorite(game);
+    drawSearchGame();
+    searchGameCard.querySelector(".favorite")?.focus({preventScroll:true});
+    return;
+  }
+  const button=event.target.closest("[data-love-side]");
+  if(!button)return;
+  const side=button.dataset.loveSide;
+  const add=button.getAttribute("aria-pressed")!=="true";
+  setTeamPreference(game[side],"love",add,false);
+  drawSearchGame();
+  searchGameCard.querySelector(`[data-love-side="${side}"]`)?.focus({preventScroll:true});
+  if(add&&await hydrateLoveTeamPalettes()&&openedSearchGame===game)drawSearchGame();
+});
 
 function renderGlobalSearch(){
   const query=normalizeGameSearchText(gameSearchInput.value);
@@ -3956,14 +4029,15 @@ function renderGlobalSearch(){
   globalSearchStatus.textContent=globalSearchPending
     ? "Checking upcoming schedules…"
     : `${matchesText(count)}${globalSearchTeams && !globalSearchTeams.partial ? " · Team schedules up to 14 days" : " · Some team schedules are unavailable"}`;
-  globalSearchMatches.innerHTML=matches.map(game=>{
+  searchResultGames=new Map(matches.map(game=>[encodeURIComponent(gameIdentityKey(game)),game]));
+  searchResultConflicts=conflicts;
+  globalSearchMatches.innerHTML=[...searchResultGames].map(([key,game])=>{
     const date=new Date(game.startTime);
-    const day=toApiDate(date);
     const hasTeams=game._sportKey!=="golf"&&game.away&&game.home;
     const title=hasTeams?`${shortTeamName(game,"away")} @ ${shortTeamName(game,"home")}`:game.name||game.title||"Event";
     const sport=sportLabels[game._sportKey]||game.sport||"Sports";
     const source=getViewingSourceDisplay(game,conflicts);
-    return `<button type="button" class="global-search-result" data-day="${day}" data-sport="${escapeHtml(game._sportKey||"whats-on")}">
+    return `<button type="button" class="global-search-result" data-search-game="${escapeHtml(key)}" aria-haspopup="dialog">
       <strong>${escapeHtml(title)}</strong><small>${escapeHtml(formatDate(date,false))} · ${escapeHtml(formatTime(game.startTime))} · ${escapeHtml(sport)}</small>
       <span class="search-channel">${escapeHtml(source.channel||"TBD")}</span></button>`;
   }).join("");
@@ -4024,18 +4098,11 @@ new MutationObserver(()=>{
   if(!globalSearchResults.hidden)renderGlobalSearch();
 }).observe(gamesList,{childList:true});
 globalSearchMatches.addEventListener("click",event=>{
-  const result=event.target.closest("button[data-day]");
-  if(!result)return;
-  gameSearchInput.value="";
-  updateGlobalSearch();
-  selectedSport=SPORT_CATALOG.some(sport=>sport.id===result.dataset.sport)?result.dataset.sport:"whats-on";
-  activeCollegeFilter="all";
-  activeProFilter="all";
-  renderSportTabs();
-  renderCollegeFilter();
-  renderProFilter();
-  const day=result.dataset.day.replace(/^(\d{4})(\d{2})(\d{2})$/,"$1-$2-$3");
-  selectScheduleDate(new Date(day+"T17:00:00Z"));
+  const result=event.target.closest("button[data-search-game]");
+  const key=result?.dataset.searchGame;
+  if(!searchResultGames.has(key))return;
+  history.pushState({...history.state,wtgSearchGame:key},"");
+  showSearchGame(key);
 });
 
 sportTabs.addEventListener("click",event=>{const button=event.target.closest("button[data-sport]");if(!button)return;setScheduleView("today");selectedSport=button.dataset.sport;if(selectedSport!=="whats-on")whatsOnLoadGeneration++;activeCollegeFilter="all";activeProFilter="all";renderSportTabs();renderCollegeFilter();renderProFilter();loadGames()});
