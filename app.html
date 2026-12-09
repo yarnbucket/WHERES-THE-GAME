@@ -1161,6 +1161,9 @@
 .header .date-meta{grid-column:1/-1;display:flex;justify-content:center;align-items:baseline;gap:.45em;flex-wrap:wrap;margin:0;color:#dcecf7;font-size:clamp(15px,4vw,19px);font-weight:850;line-height:1.25;text-shadow:0 1px 5px #061425}
 .header .date-meta > :is(strong,#remainingGames){white-space:nowrap}
 .directv-guide-nav[hidden]{display:none!important}
+.provider-zip-form{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0}
+.provider-zip-form input,.provider-zip-form button{min-height:40px;padding:6px 10px;border:1px solid #39769c;border-radius:8px;background:#0b2234;color:#f4faff;font:inherit}
+.provider-zip-form input{width:7ch}
 </style>
 </head>
 <body>
@@ -1332,6 +1335,11 @@
         <button type="button" data-provider="sling">Sling</button>
         <button type="button" data-provider="streaming">Streaming Only</button>
       </div>
+      <form class="provider-zip-form" id="providerZipForm">
+        <label for="providerZip">TV ZIP code</label>
+        <input id="providerZip" type="text" inputmode="numeric" autocomplete="postal-code" maxlength="5" pattern="[0-9]{5}" required>
+        <button type="submit">Save ZIP</button>
+      </form>
       <p class="provider-note" id="providerNote"></p>
       <a id="providerSettingsGuide" href="https://www.tvtv.us/pa/pittsburgh/15220/luUSA-DITV508-X" target="_blank" rel="noopener noreferrer" hidden>DIRECTV Pittsburgh TV Guide (15220)</a>
     </div>
@@ -1627,6 +1635,13 @@ const LOCAL_TEAM_ALIASES=[
   ["Youngstown State Penguins",["youngstown state penguins","youngstown state","ysu"]]
 ];
 
+const DEFAULT_TV_ZIP="15220";
+const TV_ZIP_KEY="wtg-tv-zip";
+const isTvZip=value=>/^\d{5}$/.test(value||"");
+const savedTvZip=localStorage.getItem(TV_ZIP_KEY);
+let selectedTvZip=isTvZip(savedTvZip)?savedTvZip:DEFAULT_TV_ZIP;
+const usesPittsburghLineup=()=>selectedTvZip===DEFAULT_TV_ZIP;
+
 const PROVIDERS={
   directv:{label:"DIRECTV"},
   xfinity:{label:"XFINITY"},
@@ -1735,7 +1750,7 @@ function normalizeNetworkKey(raw){
 }
 
 function getMappedProviderChannel(provider,game){
-  const map=PITTSBURGH_PROVIDER_MAPS[provider];
+  const map=usesPittsburghLineup()?PITTSBURGH_PROVIDER_MAPS[provider]:null;
   if(!map)return null;
   const network=game.broadcast||game.network||"";
   const key=normalizeNetworkKey(network);
@@ -1747,7 +1762,7 @@ function getDirectvFallback(game){
   const network=game.broadcast||game.network||"";
   const key=normalizeNetworkKey(network);
   if(!key)return null;
-  const channel=DIRECTV_NETWORK_MAP[key];
+  const channel=usesPittsburghLineup()||!key.startsWith("SPORTSNET PITTSBURGH")?DIRECTV_NETWORK_MAP[key]:null;
   return channel?{channel,network:key}:null;
 }
 
@@ -1766,7 +1781,9 @@ const PROVIDER_GUIDES={
 };
 
 function updateProviderGuide(provider){
-  const guide=PROVIDER_GUIDES[provider];
+  const guide=provider==="directv"&&!usesPittsburghLineup()
+    ?{title:`DIRECTV Channel Guide · ${selectedTvZip}`,url:"https://www.tvtv.us/"}
+    :PROVIDER_GUIDES[provider];
   const footer=document.getElementById("providerGuideNav");
   const settingsLink=document.getElementById("providerSettingsGuide");
   footer.hidden=!guide;
@@ -2042,13 +2059,29 @@ function applyViewingMode(mode){
   loadGames();
 }
 
+document.getElementById("providerZipForm").addEventListener("submit",event=>{
+  event.preventDefault();
+  const zip=document.getElementById("providerZip").value.trim();
+  if(!isTvZip(zip))return;
+  selectedTvZip=zip;
+  localStorage.setItem(TV_ZIP_KEY,zip);
+  updateProviderGuide(selectedProvider);
+  renderProviderSettings();
+  loadGames();
+});
+
 function renderProviderSettings(){
+  document.getElementById("providerZip").value=selectedTvZip;
 
   if(!providerOptions)return;
   providerOptions.querySelectorAll("[data-provider]").forEach(btn=>{
     btn.classList.toggle("active",btn.dataset.provider===selectedProvider);
   });
   if(providerNote){
+    if(!usesPittsburghLineup()&&["directv","xfinity","fios"].includes(selectedProvider)){
+      providerNote.textContent=`ZIP ${selectedTvZip}: Local channel numbers are unverified. Enter this ZIP or your service address in the channel guide.`;
+      return;
+    }
     const notes={
       directv:"Default provider. Audited national sports-network fallbacks are used when the live feed names a known network but the backend channel object is missing.",
       xfinity:"Pittsburgh mapping enabled for verified local channels plus selected sports networks. Unverified networks still show the network name instead of a guessed number.",
@@ -2369,9 +2402,9 @@ function activeOrFutureGames(games){
 
 
 function getDirectvDisplay(game,conflictKeys=new Set()){
-  const options=Array.isArray(game.directv)?game.directv:[];
+  const options=(Array.isArray(game.directv)?game.directv:[]).filter(channel=>usesPittsburghLineup()||channel?.type==="national");
   const national=options.find(x=>x?.directvChannel&&x?.type==="national");
-  const guide=Array.isArray(game?.directvGuide?.channels)?game.directvGuide.channels:[];
+  const guide=usesPittsburghLineup()?(Array.isArray(game?.directvGuide?.channels)?game.directvGuide.channels:[]):[];
 
   if(national&&["213","213-1"].includes(String(national.directvChannel))){
     const dedicatedFeed=guide.find(x=>x?.channel&&x?.type==="package");
@@ -2420,7 +2453,7 @@ function getPittsburghNflLocalChannel(game){
 }
 
 function getViewingSourceDisplay(game,conflictKeys=new Set(),hideEspnPlus=false){
-  const localNfl=selectedProvider==="directv"?getPittsburghNflLocalChannel(game):null;
+  const localNfl=selectedProvider==="directv"&&usesPittsburghLineup()?getPittsburghNflLocalChannel(game):null;
   const directv=localNfl||getDirectvDisplay(game,conflictKeys);
   const streams=getStreamingServices(game).filter(service=>!hideEspnPlus||service!=="ESPN+");
   const network=(game.broadcast||game.network||"").trim();
@@ -2509,7 +2542,7 @@ function getViewingSourceDisplay(game,conflictKeys=new Set(),hideEspnPlus=false)
       label,
       channel:network||"TBD",
       note:network
-        ?`Pittsburgh mapping not verified for this network${streams.length?` • Also: ${streams.join(", ")}`:""}`
+        ?`Local mapping not verified for this network${streams.length?` • Also: ${streams.join(", ")}`:""}`
         :"Channel mapping not verified yet",
       streams
     };
@@ -2577,8 +2610,8 @@ function gameNetworkText(game){
 }
 
 function hasDirectvChannel(game){
-  const options=Array.isArray(game?.directv)?game.directv:[];
-  const guide=Array.isArray(game?.directvGuide?.channels)?game.directvGuide.channels:[];
+  const options=(Array.isArray(game?.directv)?game.directv:[]).filter(channel=>usesPittsburghLineup()||channel?.type==="national");
+  const guide=usesPittsburghLineup()?(Array.isArray(game?.directvGuide?.channels)?game.directvGuide.channels:[]):[];
   return options.some(x=>x?.directvChannel)||guide.some(x=>x?.channel)||Boolean(getDirectvFallback(game));
 }
 
