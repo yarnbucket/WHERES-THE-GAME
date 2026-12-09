@@ -1733,8 +1733,10 @@ const NETWORK_ALIASES=[
   ["CW",["THE CW","CW","WPNT","WPCW"]]
 ];
 
-function withoutStreamingNetworkAliases(network){
-  return withoutEspnPlus(network).replace(/\b(?:secn|sec network)\s*\+|\b(?:accnx|acc network extra)\b/gi," ");
+function withoutIneligibleTvAliases(network){
+  return withoutEspnPlus(network)
+    .replace(/\b(?:secn|sec network)\s*\+|\b(?:accnx|acc network extra)\b/gi," ")
+    .replace(/\bfox\s*9\b(?:\s*(?:mn\b|\+))?|\bkms[pw]\b|\bwftc\b/gi," ");
 }
 
 function withoutEspnPlus(network){
@@ -1742,7 +1744,7 @@ function withoutEspnPlus(network){
 }
 
 function normalizeNetworkKey(raw){
-  const s=withoutStreamingNetworkAliases(String(raw||"")).toUpperCase().replace(/\s+/g," ").trim();
+  const s=withoutIneligibleTvAliases(String(raw||"")).toUpperCase().replace(/\s+/g," ").trim();
   for(const [key,tokens] of NETWORK_ALIASES){
     if(tokens.some(t=>s.includes(t)))return key;
   }
@@ -1943,7 +1945,7 @@ function isNationalLinearTvGame(game){
   if(!network)return false;
 
   // ESPN+ must not satisfy the plain ESPN token by itself.
-  const cleaned=withoutStreamingNetworkAliases(network)
+  const cleaned=withoutIneligibleTvAliases(network)
     .replace(/apple tv\+?/g,"")
     .replace(/amazon prime video|prime video|amazon prime/g,"")
     .replace(/netflix|peacock|paramount\+|disney\+|hulu|nfl\+|mlb\.tv|mlb tv|nba league pass|nhl\.tv|nhl tv|dazn|hbo max/g,"");
@@ -2502,7 +2504,7 @@ function getViewingSourceDisplay(game,conflictKeys=new Set(),hideEspnPlus=false)
     if(streams.length){
       return{
         label:"SLING / STREAM",
-        channel:network||streams[0],
+        channel:streams[0]==="MIDCO+"?streams[0]:network||streams[0],
         note:`Streaming: ${streams.join(", ")}`,
         streams
       };
@@ -2530,7 +2532,7 @@ function getViewingSourceDisplay(game,conflictKeys=new Set(),hideEspnPlus=false)
       };
     }
 
-    if(streams.length && (!network || hideEspnPlus && getStreamingServices(game).includes("ESPN+"))){
+    if(streams.length && (!network || streams[0]==="MIDCO+" || hideEspnPlus && getStreamingServices(game).includes("ESPN+"))){
       return{
         label:"STREAMING",
         channel:streams[0],
@@ -2578,6 +2580,7 @@ const STREAMING_SERVICES=[
   {name:"Tubi",tokens:["tubi"]},
   {name:"YouTube",tokens:["youtube"]},
   {name:"FloRacing",tokens:["floracing"]},
+  {name:"MIDCO+",tokens:["midco sports plus","midco sports+","midcosportsplus","midco+","summit league network"]},
   {name:"Fubo",tokens:["fubo"]},
   {name:"Sling",tokens:["sling"]}
 ];
@@ -2620,7 +2623,7 @@ function isStreamingOnlyGame(game){
   if(hasDirectvChannel(game))return false;
   const network=gameNetworkText(game);
   if(!network)return false;
-  const hasTv=TV_NETWORK_TOKENS.some(token=>withoutStreamingNetworkAliases(network).includes(token));
+  const hasTv=TV_NETWORK_TOKENS.some(token=>withoutIneligibleTvAliases(network).includes(token));
   const hasEspnTv=/\bespn\b/.test(withoutEspnPlus(network));
   if(hasTv||hasEspnTv)return false;
   return STREAMING_ONLY_TOKENS.some(token=>network.includes(token));
@@ -2630,7 +2633,7 @@ function isTelevisedGame(game){
   if(hasDirectvChannel(game))return true;
   const network=gameNetworkText(game);
   if(!network)return false;
-  const hasTv=TV_NETWORK_TOKENS.some(token=>withoutStreamingNetworkAliases(network).includes(token));
+  const hasTv=TV_NETWORK_TOKENS.some(token=>withoutIneligibleTvAliases(network).includes(token));
   const hasEspnTv=/\bespn\b/.test(withoutEspnPlus(network));
   return hasTv||hasEspnTv;
 }
