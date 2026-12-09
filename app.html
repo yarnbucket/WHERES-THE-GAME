@@ -1701,7 +1701,7 @@ const PITTSBURGH_PROVIDER_MAPS={
 
 const NETWORK_ALIASES=[
   ["SPORTSNET PITTSBURGH PLUS",["SPORTSNET PITTSBURGH PLUS","SPORTSNET PITTSBURGH+","SNP+","SNP PLUS"]],
-  ["SPORTSNET PITTSBURGH",["SPORTSNET PITTSBURGH","AT&T SPORTSNET PITTSBURGH","ATT SPORTSNET PITTSBURGH","SNP"]],
+  ["SPORTSNET PITTSBURGH",["SPORTSNET PITTSBURGH","AT&T SPORTSNET PITTSBURGH","ATT SPORTSNET PITTSBURGH","SPORTSNET PIT","SNP"]],
   ["CBS SPORTS NETWORK",["CBS SPORTS NETWORK","CBS SPORTS NET","CBSSN","CBS SN"]],
   ["BIG TEN NETWORK",["BIG TEN NETWORK","BIG TEN NET","BTN"]],
   ["ACC NETWORK",["ACC NETWORK","ACCN"]],
@@ -1762,6 +1762,7 @@ function getDirectvFallback(game){
   const network=game.broadcast||game.network||"";
   const key=normalizeNetworkKey(network);
   if(!key)return null;
+  if(key==="CW")return usesPittsburghLineup()?{channel:"22",network:"WPNT (The CW)"}:null;
   const channel=usesPittsburghLineup()||!key.startsWith("SPORTSNET PITTSBURGH")?DIRECTV_NETWORK_MAP[key]:null;
   return channel?{channel,network:key}:null;
 }
