@@ -1160,6 +1160,7 @@
 .app > .header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;height:auto;row-gap:6px}
 .header .date-meta{grid-column:1/-1;display:flex;justify-content:center;align-items:baseline;gap:.45em;flex-wrap:wrap;margin:0;color:#dcecf7;font-size:clamp(15px,4vw,19px);font-weight:850;line-height:1.25;text-shadow:0 1px 5px #061425}
 .header .date-meta > :is(strong,#remainingGames){white-space:nowrap}
+.directv-guide-nav[hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -1332,7 +1333,7 @@
         <button type="button" data-provider="streaming">Streaming Only</button>
       </div>
       <p class="provider-note" id="providerNote"></p>
-      <a id="directvPittsburghGuide" href="https://www.tvtv.us/pa/pittsburgh/15220/luUSA-DITV508-X" target="_blank" rel="noopener noreferrer" hidden>DIRECTV Pittsburgh TV Guide (15220)</a>
+      <a id="providerSettingsGuide" href="https://www.tvtv.us/pa/pittsburgh/15220/luUSA-DITV508-X" target="_blank" rel="noopener noreferrer" hidden>DIRECTV Pittsburgh TV Guide (15220)</a>
     </div>
 
     <div class="settings-divider"></div>
@@ -1350,8 +1351,8 @@
   </section>
 </div>
 
-<nav class="bottom-nav directv-guide-nav" aria-label="TV guide">
-  <a class="directv-guide-footer" href="https://www.tvtv.us/pa/pittsburgh/15220/luUSA-DITV508-X" target="_blank" rel="noopener noreferrer">DIRECTV Channel Guide &middot; 15220</a>
+<nav id="providerGuideNav" class="bottom-nav directv-guide-nav" aria-label="TV guide">
+  <a id="providerGuideLink" class="directv-guide-footer" href="https://www.tvtv.us/pa/pittsburgh/15220/luUSA-DITV508-X" target="_blank" rel="noopener noreferrer">DIRECTV Channel Guide &middot; 15220</a>
 </nav>
 
 <script>
@@ -1757,9 +1758,33 @@ function getSelectedProvider(){
 
 let selectedProvider=getSelectedProvider();
 
+const PROVIDER_GUIDES={
+  directv:{title:"DIRECTV Channel Guide · 15220",url:"https://www.tvtv.us/pa/pittsburgh/15220/luUSA-DITV508-X"},
+  xfinity:{title:"Xfinity Channel Guide",url:"https://www.xfinity.com/support/local-channel-lineup"},
+  fios:{title:"Verizon Fios Channel Guide",url:"https://www.verizon.com/info/channel-lineup/"},
+  sling:{title:"Sling Channel Guide",url:"https://www.sling.com/help/en/subscription-programming-questions/channels-programming/channel-faq"}
+};
+
+function updateProviderGuide(provider){
+  const guide=PROVIDER_GUIDES[provider];
+  const footer=document.getElementById("providerGuideNav");
+  const settingsLink=document.getElementById("providerSettingsGuide");
+  footer.hidden=!guide;
+  settingsLink.hidden=!guide;
+  for(const link of [document.getElementById("providerGuideLink"),settingsLink]){
+    if(guide){
+      link.href=guide.url;
+      link.textContent=guide.title;
+    }else{
+      link.removeAttribute("href");
+    }
+  }
+}
+
 function saveSelectedProvider(provider){
   selectedProvider=PROVIDERS[provider]?provider:"directv";
   localStorage.setItem(PROVIDER_PREFS_KEY,selectedProvider);
+  updateProviderGuide(selectedProvider);
 }
 
 function getViewingMode(){
@@ -2018,7 +2043,7 @@ function applyViewingMode(mode){
 }
 
 function renderProviderSettings(){
-  document.getElementById("directvPittsburghGuide").hidden=selectedProvider!=="directv";
+
   if(!providerOptions)return;
   providerOptions.querySelectorAll("[data-provider]").forEach(btn=>{
     btn.classList.toggle("active",btn.dataset.provider===selectedProvider);
