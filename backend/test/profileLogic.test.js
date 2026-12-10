@@ -130,11 +130,15 @@ test("at 2 PM What's On counts exactly the televised games it displays",()=>{
     selectedSport:"whats-on",scheduleView:"today",favoritesOnly:false,
     selectedViewingMode:"standard",scheduleTitle:{},whatsOnSort:"time",whatsOnView:"cards",showEspnPlus:true,
     filterGamesBySearch:games=>games,isTelevisedGame:game=>game.tv,
+    getViewingSourceDisplay:game=>({channel:game.tv?"206":game.broadcast||"TBD"}),
+    getStreamingServices:game=>/ESPN\+/.test(game.broadcast||"")?["ESPN+"]:[],
+    isFavorite:game=>Boolean(game.starred),profileAffinity:game=>({love:Boolean(game.love)}),
+    compactTeamNameObserver:{disconnect(){},observe(){}},
     renderGame:game=>`<article>${game.id}</article>`,directvNationalConflictKeys:()=>[],
     getGameSearchQuery:()=>"",document:{getElementById:()=>({addEventListener(){}})},
     updateDateMeta(){}};
   vm.createContext(context);
-  for(const name of ["statusText","isCompletedGame","isLiveGame","remainingGames","remainingGameCount","sortWhatsOnGames","withoutEspnPlus","isEspnPlusOnly","sportBadge","renderWhatsOn"]){
+  for(const name of ["statusText","isCompletedGame","isLiveGame","remainingGames","remainingGameCount","sortWhatsOnGames","withoutEspnPlus","isEspnPlusOnly","collegeBadgeDivision","sportVisual","sportBadge","whatsOnListingType","renderWhatsOn"]){
     vm.runInContext(functionSource(name),context);
   }
   const game=(id,hour,status,tv=true)=>({id,startTime:`2026-12-05T${hour}:00:00-05:00`,status,tv});
@@ -243,7 +247,7 @@ test("open What's On expires scheduled games, restores live games and removes fi
 
 test("ESPN+ alone never supplies ESPN 206; an explicit simulcast still does",()=>{
   const context={NETWORK_ALIASES:[["ESPN",["ESPN"]],["SEC NETWORK",["SECN"]]],DIRECTV_NETWORK_MAP:{ESPN:"206","SEC NETWORK":"611"},
-    TV_NETWORK_TOKENS:[],STREAMING_ONLY_TOKENS:["espn+","espn plus","secn+"]};
+    usesPittsburghLineup:()=>true,TV_NETWORK_TOKENS:[],STREAMING_ONLY_TOKENS:["espn+","espn plus","secn+"]};
   vm.createContext(context);
   for(const name of ["withoutEspnPlus","withoutStreamingNetworkAliases","normalizeNetworkKey","getDirectvFallback","gameNetworkText","hasDirectvChannel","isStreamingOnlyGame","isTelevisedGame"]){
     vm.runInContext(functionSource(name),context);
@@ -310,7 +314,8 @@ test("compact game shows the live score, provider channel and expandable card",(
   const golf=context.renderCompactGame({_sportKey:"golf",away:"PGA TOUR",home:"PGA Tour Q-School presented by Korn Ferry",league:"PGA TOUR"},[],new Set());
   assert.match(golf,/>Q-School<small>PGA TOUR<\/small>/);
   assert.doesNotMatch(golf,/class="compact-team"/);
-  assert.match(context.compactMatchupTeam({_sportKey:"ncaab",away:"Northwestern",awaySchool:"Northwestern"},"away"),/>N’western<\/span>/);
+  assert.match(context.compactMatchupTeam({_sportKey:"ncaab",away:"Northwestern",awaySchool:"Northwestern"},"away"),/data-compact-name="Northwestern"[^>]*>Northwestern<\/span>/);
+  assert.match(fs.readFileSync(new URL("../../app.html",import.meta.url),"utf8"),/"Northwestern":"N’western"/);
   assert.match(html,/<article>Full card<\/article>/);
   assert.match(context.renderCompactGame({...game,live:false},[],new Set()),/class="compact-time">1:00 PM<\/span>/);
 });
