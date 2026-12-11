@@ -2450,6 +2450,13 @@ function getPittsburghNflLocalChannel(game){
     if(network==="CBS" && /Bengals.*Browns|Bills.*Patriots/i.test(matchup))return {channel:"2",note:"KDKA (CBS Pittsburgh)"};
     return {channel:"9552",note:"NFL Sunday Ticket guide starts at 9552 (9552-9567). Find the matchup in the guide.",channelCaption:"NFL SUN TKT"};
   }
+  // Pittsburgh's Week 14 coverage is matchup-specific, not the network's full slate.
+  if(easternDateKey(start)==="2026-12-13"){
+    const matchup=[game.away,game.home].join(" | ");
+    if(network==="CBS" && /Falcons.*Browns/i.test(matchup))return {channel:"2",note:"KDKA (CBS Pittsburgh)"};
+    if(network==="FOX" && /Chiefs.*Bengals|Rams.*49ers/i.test(matchup))return {channel:"53",note:"WPGH (FOX Pittsburgh)"};
+    return {channel:"9552",note:"NFL Sunday Ticket guide starts at 9552. Check the guide for the matchup’s assigned channel.",channelCaption:"NFL SUN TKT"};
+  }
   return {channel:"Check guide",note:"Check the Pittsburgh guide for local coverage"};
 }
 
