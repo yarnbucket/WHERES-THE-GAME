@@ -2436,12 +2436,16 @@ function getDirectvDisplay(game,conflictKeys=new Set()){
 
 function getPittsburghNflLocalChannel(game){
   if(game._sportKey!=="nfl" && game.sport!=="NFL")return null;
+  const verified=game.pittsburghNflChannel;
+  if(verified?.zip==="15220" && ["2","53"].includes(verified.channel))return verified;
   const network=(game.broadcast||game.network||"").trim().toUpperCase();
   if(network!=="FOX" && network!=="CBS")return null;
   const start=new Date(game.startTime);
   if(!game.startTime||!Number.isFinite(start.getTime()))return null;
   const slot=new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",weekday:"short",hour:"numeric",hourCycle:"h23"}).format(start);
   if(!/^Sun,? (?:13|16)$/.test(slot))return null;
+
+  if(game.pittsburghNflCoverageChecked)return {channel:"Check guide",note:"No Pittsburgh affiliate match. Check the guide for this game."};
 
   // Week 13 Pittsburgh coverage from The Sports Maps local schedule.
   if(easternDateKey(start)==="2026-12-06"){
