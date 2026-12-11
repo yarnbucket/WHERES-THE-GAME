@@ -688,7 +688,74 @@ async function getBaseGames(sportKey, config, date) {
   }
 }
 
+const PITTSBURGH_NFL_COVERAGE_URL = "https://thesportsmaps.com/tv-markets/pittsburgh.html";
+const PITTSBURGH_NFL_STATIONS = {
+  CBS: { channel: "2", note: "KDKA (CBS Pittsburgh)" },
+  FOX: { channel: "53", note: "WPGH (FOX Pittsburgh)" }
+};
+const nflDate = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit"
+});
+const nflTime = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/New_York", hour: "numeric", minute: "2-digit", hour12: true
+});
+const nflTeam = name => String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+const nflClock = time => time.toUpperCase().replace(/\s/g, "");
+
+function parsePittsburghNflCoverage(html) {
+  const date = html.match(/<tr\b[^>]*class="mk-row-current"[^>]*>[\s\S]*?<a href="\/nfl\/nfl-(\d{2})(\d{2})(\d{4})\.html"/);
+  const tiles = html.match(/<section\b[^>]*id="this-week"[^>]*>[\s\S]*?<ul class="mk-tiles">([\s\S]*?)<\/ul>/);
+  if (!date || !tiles) return null;
+  const games = new Map();
+  for (const [tile] of tiles[1].matchAll(/<li\b[^>]*class="mk-tile"[^>]*>[\s\S]*?<\/li>/g)) {
+    const time = tile.match(/<span class="mk-time">(\d{1,2}:\d{2} [AP]M) ET<\/span>/)?.[1];
+    const station = tile.match(/<span class="schedule-game-network[^"]*">(FOX|CBS)<\/span>/)?.[1];
+    const teams = tile.match(/<span class="mk-matchup"><a href="\/nfl\/teams\/[^"]+">([^<]+)<\/a> at <a href="\/nfl\/teams\/[^"]+">([^<]+)<\/a><\/span>/);
+    if (!time || !station || !teams) continue;
+    games.set(`${station}|${nflClock(time)}|${nflTeam(teams[1])}|${nflTeam(teams[2])}`, PITTSBURGH_NFL_STATIONS[station]);
+  }
+  return games.size ? { date: `${date[3]}-${date[1]}-${date[2]}`, games } : null;
+}
+
+function matchPittsburghNflCoverage(coverage, game, station) {
+  const start = Date.parse(game.startTime);
+  if (!coverage || !Number.isFinite(start) || nflDate.format(start) !== coverage.date) return null;
+  return coverage.games.get(`${station}|${nflClock(nflTime.format(start))}|${nflTeam(game.away)}|${nflTeam(game.home)}`) || null;
+}
+
+let pittsburghNflCoverageCache;
+function fetchPittsburghNflCoverage() {
+  if (pittsburghNflCoverageCache?.expires > Date.now()) return pittsburghNflCoverageCache.result;
+  const cache = { expires: Date.now() + 5 * 60_000 };
+  cache.result = (async () => {
+    try {
+      const response = await fetch(PITTSBURGH_NFL_COVERAGE_URL, { signal: AbortSignal.timeout(3500) });
+      const coverage = response.ok ? parsePittsburghNflCoverage(await response.text()) : null;
+      if (coverage) return coverage;
+    } catch {
+      // Missing coverage must fall back to the guide, never a generic affiliate number.
+    }
+    cache.expires = Date.now() + 30_000;
+    return null;
+  })();
+  pittsburghNflCoverageCache = cache;
+  return cache.result;
+}
+
 async function addDirectvGuideData(game, sportKey) {
+  if (sportKey === "nfl") {
+    const station = String(game.broadcast || game.network || "").trim().toUpperCase();
+    if (station !== "CBS" && station !== "FOX") return game;
+    const coverage = await fetchPittsburghNflCoverage();
+    const start = Date.parse(game.startTime);
+    if (!coverage || !Number.isFinite(start) || nflDate.format(start) !== coverage.date) return game;
+    const local = matchPittsburghNflCoverage(coverage, game, station);
+    return {
+      ...game,
+      pittsburghNflCoverageChecked: true,
+      pittsburghNflChannel: local ? { ...local, zip: "15220" } : null
+    };
+  }
   if (sportKey !== "mlb") return game;
   try {
     const directvGuide = await lookupDirectvGame({ sport: "mlb", away: game.away, home: game.home, zip: "15220" });
@@ -901,7 +968,10 @@ router.get("/search-schedule", async (req, res) => {
       }));
     }
     const partial = matches.length > teamLimit || successfulTeams.size < Math.min(matches.length, teamLimit);
-    return res.json({ status: "ok", days, partial, games: [...games.values()] });
+    const resolved = await Promise.all([...games.values()].map(game =>
+      game._sportKey === "nfl" ? addDirectvGuideData(game, "nfl") : game
+    ));
+    return res.json({ status: "ok", days, partial, games: resolved });
   } catch (error) {
     console.error("Team schedule search error:", error);
     return res.status(500).json({ status: "error", days, games: [] });
