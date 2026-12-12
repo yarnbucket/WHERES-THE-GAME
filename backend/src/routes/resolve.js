@@ -714,7 +714,8 @@ function parsePittsburghNflCoverage(html) {
     if (!time || !station || !teams) continue;
     games.set(`${station}|${nflClock(time)}|${nflTeam(teams[1])}|${nflTeam(teams[2])}`, PITTSBURGH_NFL_STATIONS[station]);
   }
-  return games.size ? { date: `${date[3]}-${date[1]}-${date[2]}`, games } : null;
+  const week = Number(html.match(/On Local TV in Pittsburgh: Week (\d+)/)?.[1]);
+  return games.size ? { week, date: `${date[3]}-${date[1]}-${date[2]}`, games } : null;
 }
 
 function matchPittsburghNflCoverage(coverage, game, station) {
@@ -742,13 +743,55 @@ function fetchPittsburghNflCoverage() {
   return cache.result;
 }
 
+const advanceNflCoverage = new Map();
+function parseAdvanceNflCoverage(html, date) {
+  const formattedDate = new Intl.DateTimeFormat("en-US", {
+    timeZone: "UTC", weekday: "long", month: "long", day: "numeric"
+  }).format(new Date(date + "T12:00Z"));
+  if (!html.includes(formattedDate) || !html.includes(`(${date.slice(0, 4)})`)) return null;
+  const games = new Map();
+  for (const [, station, time, listings] of html.matchAll(/<summary>Every market, by game \((FOX|CBS), (\d{1,2}:\d{2} [AP]M) ET\)<\/summary>([\s\S]*?)<\/details>/g)) {
+    for (const [, away, home, markets] of listings.matchAll(/<p><b>([^<]+) at ([^<]+)<\/b> \(\d+\): ([^<]+)<\/p>/g)) {
+      if (!markets.replace(/\.$/, "").split(",").some(market => market.trim() === "Pittsburgh")) continue;
+      games.set(`${station}|${nflClock(time)}|${nflTeam(away)}|${nflTeam(home)}`, PITTSBURGH_NFL_STATIONS[station]);
+    }
+  }
+  return games.size ? { date, games } : null;
+}
+
+function fetchAdvanceNflCoverage(current, date) {
+  const weeks = (Date.parse(date) - Date.parse(current?.date)) / (7 * 86400_000);
+  const week = current?.week + weeks;
+  if (weeks !== 1 || !Number.isInteger(week) || week > 18) return null;
+  const cached = advanceNflCoverage.get(date);
+  if (cached?.expires > Date.now()) return cached.result;
+  const cache = { expires: Date.now() + 5 * 60_000 };
+  cache.result = (async () => {
+    try {
+      const response = await fetch(`https://nflcoveragemaps.com/week-${week}/`, { signal: AbortSignal.timeout(3500) });
+      const coverage = response.ok ? parseAdvanceNflCoverage(await response.text(), date) : null;
+      if (coverage) return coverage;
+    } catch {
+      // Unpublished or unavailable listings stay unresolved.
+    }
+    cache.expires = Date.now() + 30_000;
+    return null;
+  })();
+  advanceNflCoverage.clear();
+  advanceNflCoverage.set(date, cache);
+  return cache.result;
+}
+
 async function addDirectvGuideData(game, sportKey) {
   if (sportKey === "nfl") {
     const station = String(game.broadcast || game.network || "").trim().toUpperCase();
     if (station !== "CBS" && station !== "FOX") return game;
-    const coverage = await fetchPittsburghNflCoverage();
     const start = Date.parse(game.startTime);
-    if (!coverage || !Number.isFinite(start) || nflDate.format(start) !== coverage.date) return game;
+    if (!Number.isFinite(start)) return game;
+    const date = nflDate.format(start);
+    const current = await fetchPittsburghNflCoverage();
+    const coverage = current?.date === date ? current : await fetchAdvanceNflCoverage(current, date);
+    if (!coverage) return game;
     const local = matchPittsburghNflCoverage(coverage, game, station);
     return {
       ...game,
