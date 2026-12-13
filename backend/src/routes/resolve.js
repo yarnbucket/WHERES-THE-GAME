@@ -782,6 +782,47 @@ function fetchAdvanceNflCoverage(current, date) {
   return cache.result;
 }
 
+const DIRECTV_NFL_GUIDE = "https://sports.directv.com/local_schedule.htm?Submit=View&Zip=15220&sport=40";
+const NFL_GUIDE_MONTHS = "January February March April May June July August September October November December".split(" ");
+
+function parseDirectvSundayTicket(html) {
+  const games = new Map();
+  for (const row of html.split(/<div class="row event[^"]*">/).slice(1)) {
+    const field = name => row.match(new RegExp('<span class="' + name + '">([^<]+)</span>'))?.[1]?.trim();
+    const teams = field("game")?.split(" at ");
+    const year = field("eventYear");
+    const month = NFL_GUIDE_MONTHS.indexOf(field("month")) + 1;
+    const day = Number(field("day"));
+    const time = field("time")?.match(/^(\d{1,2}:\d{2} [ap]m) E[DS]T$/i)?.[1];
+    const channel = field("channel")?.match(/^Channel (955[2-9]|956[0-7])(?: HD)?$/i)?.[1];
+    if (!channel || !teams || teams.length !== 2 || !/^\d{4}$/.test(year || "") || !month || day < 1 || day > 31 || !time) continue;
+    const date = `${year}-${String(month).padStart(2,"0")}-${String(day).padStart(2,"0")}`;
+    const key = `${date}|${nflClock(time)}|${nflTeam(teams[0])}|${nflTeam(teams[1])}`;
+    if (!games.has(key)) games.set(key, channel);
+    else if (games.get(key) !== channel) games.set(key, null);
+  }
+  return games;
+}
+
+let sundayTicketCache;
+function fetchDirectvSundayTicket() {
+  if (sundayTicketCache?.expires > Date.now()) return sundayTicketCache.result;
+  const cache = { expires: Date.now() + 5 * 60_000 };
+  cache.result = (async () => {
+    try {
+      const response = await fetch(DIRECTV_NFL_GUIDE, { signal: AbortSignal.timeout(3500) });
+      const games = response.ok ? parseDirectvSundayTicket(await response.text()) : null;
+      if (games?.size) return games;
+    } catch {
+      // Keep unverified listings on the guide fallback.
+    }
+    cache.expires = Date.now() + 30_000;
+    return null;
+  })();
+  sundayTicketCache = cache;
+  return cache.result;
+}
+
 async function addDirectvGuideData(game, sportKey) {
   if (sportKey === "nfl") {
     const station = String(game.broadcast || game.network || "").trim().toUpperCase();
@@ -789,13 +830,22 @@ async function addDirectvGuideData(game, sportKey) {
     const start = Date.parse(game.startTime);
     if (!Number.isFinite(start)) return game;
     const date = nflDate.format(start);
-    const current = await fetchPittsburghNflCoverage();
+    const [current, ticket] = await Promise.all([fetchPittsburghNflCoverage(), fetchDirectvSundayTicket()]);
     const coverage = current?.date === date ? current : await fetchAdvanceNflCoverage(current, date);
-    if (!coverage) return game;
     const local = matchPittsburghNflCoverage(coverage, game, station);
+    const ticketKey = time => `${nflDate.format(time)}|${nflClock(nflTime.format(time))}|${nflTeam(game.away)}|${nflTeam(game.home)}`;
+    const exactKey = ticketKey(start);
+    // Some guide windows start five minutes before kickoff.
+    const earlierChannels = new Set(Array.from({ length: 5 }, (_, i) =>
+      ticket?.get(ticketKey(start - (i + 1) * 60_000))
+    ).filter(Boolean));
+    const ticketChannel = ticket?.has(exactKey)
+      ? ticket.get(exactKey)
+      : earlierChannels.size === 1 ? [...earlierChannels][0] : null;
     return {
       ...game,
-      pittsburghNflCoverageChecked: true,
+      pittsburghNflCoverageChecked: Boolean(coverage),
+      directvSundayTicketChannel: ticketChannel || null,
       pittsburghNflChannel: local ? { ...local, zip: "15220" } : null
     };
   }
