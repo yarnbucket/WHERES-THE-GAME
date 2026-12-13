@@ -2445,23 +2445,26 @@ function getPittsburghNflLocalChannel(game){
   const slot=new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",weekday:"short",hour:"numeric",hourCycle:"h23"}).format(start);
   if(!/^Sun,? (?:13|16)$/.test(slot))return null;
 
-  if(game.pittsburghNflCoverageChecked)return {channel:"Check guide",note:"No Pittsburgh affiliate match. Check the guide for this game."};
+  const ticketChannel=game.directvSundayTicketChannel;
+  const ticket=/^(955[2-9]|956[0-7])$/.test(ticketChannel||"")
+    ?{channel:ticketChannel,note:"NFL Sunday Ticket · DIRECTV for Business satellite",channelCaption:"NFL SUN TKT"}:null;
+  if(game.pittsburghNflCoverageChecked)return ticket||{channel:"Check guide",note:"No Pittsburgh affiliate or Sunday Ticket channel verified for this game."};
 
   // Week 13 Pittsburgh coverage from The Sports Maps local schedule.
   if(easternDateKey(start)==="2026-12-06"){
     const matchup=[game.away,game.home].join(" | ");
     if(network==="FOX" && /49ers.*Giants/i.test(matchup))return {channel:"53",note:"WPGH (FOX Pittsburgh)"};
     if(network==="CBS" && /Bengals.*Browns|Bills.*Patriots/i.test(matchup))return {channel:"2",note:"KDKA (CBS Pittsburgh)"};
-    return {channel:"9552",note:"NFL Sunday Ticket guide starts at 9552 (9552-9567). Find the matchup in the guide.",channelCaption:"NFL SUN TKT"};
+    return ticket||{channel:"Check guide",note:"Check the DIRECTV Sunday Ticket guide for the assigned channel."};
   }
   // Pittsburgh's Week 14 coverage is matchup-specific, not the network's full slate.
   if(easternDateKey(start)==="2026-12-13"){
     const matchup=[game.away,game.home].join(" | ");
     if(network==="CBS" && /Falcons.*Browns/i.test(matchup))return {channel:"2",note:"KDKA (CBS Pittsburgh)"};
     if(network==="FOX" && /Chiefs.*Bengals|Rams.*49ers/i.test(matchup))return {channel:"53",note:"WPGH (FOX Pittsburgh)"};
-    return {channel:"9552",note:"NFL Sunday Ticket guide starts at 9552. Check the guide for the matchup’s assigned channel.",channelCaption:"NFL SUN TKT"};
+    return ticket||{channel:"Check guide",note:"Check the DIRECTV Sunday Ticket guide for the assigned channel."};
   }
-  return {channel:"Check guide",note:"Check the Pittsburgh guide for local coverage"};
+  return ticket||{channel:"Check guide",note:"Check the Pittsburgh guide for local coverage"};
 }
 
 function getViewingSourceDisplay(game,conflictKeys=new Set(),hideEspnPlus=false){
