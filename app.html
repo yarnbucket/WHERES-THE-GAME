@@ -1964,8 +1964,15 @@ function viewingModeMatches(game){
   if(selectedViewingMode==="local")return isLocalModeGame(game);
   return true;
 }
-function filterGamesForViewingMode(games){
-  const modeGames=(Array.isArray(games)?games:[]).filter(viewingModeMatches);
+function filterGamesForViewingMode(games,day=null){
+  const modeGames=(Array.isArray(games)?games:[]).filter(game=>{
+    // The college football scoreboard can return the entire bowl window.
+    if(day && game._sportKey==="ncaaf"){
+      const start=Date.parse(game.startTime||"");
+      if(Number.isFinite(start) && toApiDate(new Date(start))!==day)return false;
+    }
+    return true;
+  }).filter(viewingModeMatches);
   lastUnfilteredProfileGames=modeGames;
   return modeGames.filter(profileAllowsGame);
 }
@@ -3804,7 +3811,7 @@ async function updateWhatsOn(thisLoad,background){
           snapshotGames.push({...game,_sportKey:sport.id,_snapshotUpdatedAt:snapshot.updatedAt});
         }
       }
-      currentGames=filterGamesForViewingMode(snapshotGames);
+      currentGames=filterGamesForViewingMode(snapshotGames,date);
       if(currentGames.length){
         renderWhatsOn(currentGames);
         if(gamesList.querySelector(".games")){hideStatus();updateDateMeta()}
@@ -3838,7 +3845,7 @@ async function updateWhatsOn(thisLoad,background){
         if(!dedupe.has(key))dedupe.set(key,game);
       }
     }
-    return filterGamesForViewingMode([...dedupe.values()]);
+    return filterGamesForViewingMode([...dedupe.values()],date);
   };
 
   for(const batch of batches){
@@ -4090,7 +4097,7 @@ async function loadGames(){
   }
   setStatus(`${sportMeta?.label||"This sport"} is enabled in 0.1C. Its live schedule and channel feed is the next data connection step.`);
   return
-}setStatus("Loading live games... If the free backend was asleep, this can take up to about a minute.",true);try{const date=toApiDate(selectedDate);const response=await fetch(`${API_BASE}/resolve?sport=${selectedSport}&date=${date}&provider=directv`);if(!response.ok)throw new Error(`HTTP ${response.status}`);const data=await response.json();syncServerTime(data.serverTime);let loadedGames=(Array.isArray(data.games)?data.games:[]).map(game=>({...game,_sportKey:selectedSport}));if(selectedSport==="ncaaf"){currentNcaafRankLookup=await fetchNcaafTop25Lookup();loadedGames=mergeNcaafTop25Ranks(loadedGames,currentNcaafRankLookup);currentNcaafRankingMeta={source:currentNcaafRankLookup?.source||data.rankingSource||"AP Top 25",week:data.rankingWeek??null,season:data.rankingSeason??null,healthy:Boolean(currentNcaafRankLookup)||data.rankingHealthy===true,rankedTeamCount:Number(currentNcaafRankLookup?.count||data.rankedTeamCount||0)};}else{currentNcaafRankingMeta=null;currentNcaafRankLookup=null;}currentGames=filterGamesForViewingMode(activeOrFutureGames(loadedGames));const modePrefix=selectedViewingMode==="standard"?"":`${VIEWING_MODES[selectedViewingMode].label} • `;scheduleTitle.textContent=`${modePrefix}${sportLabels[selectedSport]} Games (${currentGames.length})`;if(!currentGames.length){setStatus(selectedViewingMode==="national"?"No nationally televised linear-TV games match this sport and date.":selectedViewingMode==="local"?"No Pittsburgh / Tri-State local-team games match this sport and date.":"No games found for this sport and date.");return}if(isCollegeSport(selectedSport)){renderCollegeFilter();renderProFilter();renderCollegeGames()}else if(isProSport(selectedSport)){renderCollegeFilter();renderProFilter();renderProGames()}else{renderCollegeFilter();renderProFilter();hideStatus();renderGames(currentGames)}}catch(error){console.error(error);setStatus("Could not load live games. The backend may still be waking up; refresh in a moment.")}}
+}setStatus("Loading live games... If the free backend was asleep, this can take up to about a minute.",true);try{const date=toApiDate(selectedDate);const response=await fetch(`${API_BASE}/resolve?sport=${selectedSport}&date=${date}&provider=directv`);if(!response.ok)throw new Error(`HTTP ${response.status}`);const data=await response.json();syncServerTime(data.serverTime);let loadedGames=(Array.isArray(data.games)?data.games:[]).map(game=>({...game,_sportKey:selectedSport}));if(selectedSport==="ncaaf"){currentNcaafRankLookup=await fetchNcaafTop25Lookup();loadedGames=mergeNcaafTop25Ranks(loadedGames,currentNcaafRankLookup);currentNcaafRankingMeta={source:currentNcaafRankLookup?.source||data.rankingSource||"AP Top 25",week:data.rankingWeek??null,season:data.rankingSeason??null,healthy:Boolean(currentNcaafRankLookup)||data.rankingHealthy===true,rankedTeamCount:Number(currentNcaafRankLookup?.count||data.rankedTeamCount||0)};}else{currentNcaafRankingMeta=null;currentNcaafRankLookup=null;}currentGames=filterGamesForViewingMode(activeOrFutureGames(loadedGames),date);const modePrefix=selectedViewingMode==="standard"?"":`${VIEWING_MODES[selectedViewingMode].label} • `;scheduleTitle.textContent=`${modePrefix}${sportLabels[selectedSport]} Games (${currentGames.length})`;if(!currentGames.length){setStatus(selectedViewingMode==="national"?"No nationally televised linear-TV games match this sport and date.":selectedViewingMode==="local"?"No Pittsburgh / Tri-State local-team games match this sport and date.":"No games found for this sport and date.");return}if(isCollegeSport(selectedSport)){renderCollegeFilter();renderProFilter();renderCollegeGames()}else if(isProSport(selectedSport)){renderCollegeFilter();renderProFilter();renderProGames()}else{renderCollegeFilter();renderProFilter();hideStatus();renderGames(currentGames)}}catch(error){console.error(error);setStatus("Could not load live games. The backend may still be waking up; refresh in a moment.")}}
 function loadFavorites(){whatsOnLoadGeneration++;favoritesOnly=true;updateDateMeta();const allFavs=getFavorites();const modeFavs=filterGamesForViewingMode(allFavs);currentGames=modeFavs;const favs=modeFavs;dateLabel.textContent="Favorites";const modePrefix=selectedViewingMode==="standard"?"":`${VIEWING_MODES[selectedViewingMode].label} • `;scheduleTitle.textContent=`${modePrefix}Favorite Games (${favs.length})`;if(!favs.length){gamesList.innerHTML="";setStatus(allFavs.length?`No favorite games match ${VIEWING_MODES[selectedViewingMode].label} mode.`:"No favorite games yet. Tap ☆ on a game to save it.");return}hideStatus();renderGames(favs)}
 
 const globalSearchResults=document.getElementById("globalSearchResults");

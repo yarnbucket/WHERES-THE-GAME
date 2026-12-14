@@ -41,6 +41,28 @@ test("shared schedule filter applies viewing mode and profile rules",()=>{
   assert.match(source,/filter\(profileAllowsGame\)/);
 });
 
+test("daily schedule keeps college football on the selected Eastern date",()=>{
+  const context=vm.createContext({
+    EASTERN_TZ:"America/New_York", viewingModeMatches:()=>true, profileAllowsGame:()=>true,
+    lastUnfilteredProfileGames:[]
+  });
+  for(const name of ["toApiDate","filterGamesForViewingMode","sortWhatsOnGames"]){
+    vm.runInContext(functionSource(name),context);
+  }
+  const games=[
+    {id:"sunday-night",_sportKey:"ncaaf",startTime:"2026-12-21T03:00Z"},
+    {id:"saturday-night",_sportKey:"ncaaf",startTime:"2026-12-20T01:00Z"},
+    {id:"sunday-afternoon",_sportKey:"nfl",startTime:"2026-12-20T18:00Z"},
+    {id:"monday-midnight",_sportKey:"ncaaf",startTime:"2026-12-21T05:00Z"},
+    {id:"january-bowl",_sportKey:"ncaaf",startTime:"2027-01-02T21:30Z"},
+    {id:"undated",_sportKey:"ncaaf",startTime:null}
+  ];
+  const filtered=context.filterGamesForViewingMode(games,"20261220");
+  const sorted=context.sortWhatsOnGames(filtered,"time");
+  assert.deepEqual(Array.from(sorted,game=>game.id),["sunday-afternoon","sunday-night","undated"]);
+  assert.equal(context.filterGamesForViewingMode(games).length,games.length);
+});
+
 test("profile schema and settings include the full preference foundation",()=>{
   for(const token of ["provider","viewingMode","visibleSports","notifications","profileAlertsEnabled","profileConfirmedOnly","profileRivalryAlerts"]){
     assert.match(html,new RegExp(token));
@@ -325,7 +347,9 @@ test("Pittsburgh numbers are reserved for verified regional NFL matchups",()=>{
   vm.runInContext(functionSource("getPittsburghNflLocalChannel"),context);
   const game={_sportKey:"nfl",startTime:"2026-12-06T18:00:00Z",broadcast:"FOX",away:"San Francisco 49ers",home:"New York Giants"};
   assert.equal(context.getPittsburghNflLocalChannel(game).channel,"53");
-  assert.equal(context.getPittsburghNflLocalChannel({...game,away:"Green Bay Packers",home:"New Orleans Saints"}).channel,"9552");
+  const outOfMarket={...game,away:"Green Bay Packers",home:"New Orleans Saints"};
+  assert.equal(context.getPittsburghNflLocalChannel(outOfMarket).channel,"Check guide");
+  assert.equal(context.getPittsburghNflLocalChannel({...outOfMarket,directvSundayTicketChannel:"9552"}).channel,"9552");
   assert.equal(context.getPittsburghNflLocalChannel({...game,broadcast:"CBS",away:"Cincinnati Bengals",home:"Cleveland Browns"}).channel,"2");
   assert.equal(context.getPittsburghNflLocalChannel({...game,startTime:"2026-12-13T18:00:00Z"}).channel,"Check guide");
   assert.equal(context.getPittsburghNflLocalChannel({...game,broadcast:"NBC"}),null);
