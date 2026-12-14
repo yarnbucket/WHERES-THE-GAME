@@ -1971,8 +1971,8 @@ function filterGamesForViewingMode(games,day=null){
       const start=Date.parse(game.startTime||"");
       if(Number.isFinite(start) && toApiDate(new Date(start))!==day)return false;
     }
-    return viewingModeMatches(game);
-  });
+    return true;
+  }).filter(viewingModeMatches);
   lastUnfilteredProfileGames=modeGames;
   return modeGames.filter(profileAllowsGame);
 }
