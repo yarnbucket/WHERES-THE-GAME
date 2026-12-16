@@ -11,11 +11,18 @@ on:
       - "wtg-*.js"
       - "scripts/validate-live.mjs"
       - "scripts/validate-browser.mjs"
+      - "scripts/browser-runtime.mjs"
+      - "scripts/install-ci-browser.sh"
+      - "tests/browser-runtime.test.mjs"
       - ".github/workflows/live-validation.yml"
   pull_request:
     branches: [main]
     paths:
       - ".github/workflows/live-validation.yml"
+      - ".node-version"
+      - "scripts/browser-runtime.mjs"
+      - "scripts/install-ci-browser.sh"
+      - "tests/browser-runtime.test.mjs"
   workflow_dispatch:
 
 permissions:
@@ -31,10 +38,12 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
 
       - name: Set up patched Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version-file: .node-version
 
@@ -42,18 +51,18 @@ jobs:
         if: github.event_name != 'pull_request'
         run: sleep 45
 
-      - name: Install Playwright browser
-        run: |
-          npm install --no-save playwright@1.65.1
-          npx --no-install playwright --version
-          npx --no-install playwright install --with-deps chromium
+      - name: Browser runtime guard regression tests
+        run: node --test tests/browser-runtime.test.mjs
+
+      - name: Install verified Chrome for Testing
+        run: bash scripts/install-ci-browser.sh
 
       - name: Verify Playwright locally without external services
         run: |
           node --input-type=module <<'JS'
           import assert from 'node:assert/strict';
-          import { chromium } from 'playwright';
-          const browser = await chromium.launch({ headless: true });
+          import { launchVerifiedBrowser } from './scripts/browser-runtime.mjs';
+          const browser = await launchVerifiedBrowser();
           try {
             const page = await browser.newPage({ viewport: { width: 412, height: 915 } });
             await page.setContent('<main><h1>WTG security smoke test</h1></main>');

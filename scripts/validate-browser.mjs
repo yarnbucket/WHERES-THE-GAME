@@ -1,10 +1,10 @@
-import { chromium } from "playwright";
+import { launchVerifiedBrowser } from "./browser-runtime.mjs";
 import assert from "node:assert/strict";
 
 const FRONTEND = "https://yarnbucket.github.io/WHERES-THE-GAME/";
 const BACKEND = "https://wheres-the-game.onrender.com";
 const TEST_DATE = "20260912";
-const browser = await chromium.launch({ headless: true });
+const browser = await launchVerifiedBrowser();
 const rugbyRequest = url => {
   const u = new URL(url);
   return u.origin === BACKEND && u.pathname === "/resolve" &&
