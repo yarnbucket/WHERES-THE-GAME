@@ -29,11 +29,14 @@ test("SEC-007A keeps both browser workflow entry points on the shared guard", ()
   const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
   for (const path of ["../.github/workflows/live-validation.yml", "../.github/workflows/validation-architecture-pr.yml"]) {
     const workflow = read(path);
+    assert.match(workflow, /runs-on: ubuntu-22\.04/);
     assert.match(workflow, /bash scripts\/install-ci-browser\.sh/);
     assert.match(workflow, /node --test tests\/browser-runtime\.test\.mjs/);
     assert.doesNotMatch(workflow, /playwright install --with-deps chromium|playwright@1\.65\.1/);
   }
   assert.match(read("../scripts/validate-browser.mjs"), /await launchVerifiedBrowser\(\)/);
   assert.match(read("../.github/workflows/live-validation.yml"), /await launchVerifiedBrowser\(\)/);
+  assert.match(read("../scripts/browser-runtime.mjs"), /chromiumSandbox: true/);
+  assert.doesNotMatch(read("../scripts/browser-runtime.mjs"), /--no-sandbox|chromiumSandbox: false/);
   assert.equal(read("../.node-version").trim(), NODE_VERSION);
 });

@@ -34,7 +34,8 @@ concurrency:
 
 jobs:
   validate-live-app:
-    runs-on: ubuntu-latest
+    # Chrome for Testing requires a usable Chromium sandbox; keep it enabled.
+    runs-on: ubuntu-22.04
     timeout-minutes: 10
     steps:
       - name: Check out repository
