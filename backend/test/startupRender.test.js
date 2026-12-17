@@ -17,6 +17,7 @@ async function runStartup({snapshot=true,failedSport=null,background=false,waitF
     appendChild(){},
   };
   const context=vm.createContext({
+    observeSmartSeasonCount(){},
     currentGames:background?[game("saved","nba")]:[],favoritesOnly:false,lastWhatsOnClock:0,
     selectedDate:new Date("2026-12-17"),whatsOnLoadGeneration:1,SPORT_CATALOG:sports.map(id=>({id,live:true})),
     sportTabs:{querySelectorAll:()=>[]},statusText:game=>String(game.status||""),getVisibleSportIds:()=>sports,dateLabel:{},scheduleTitle:{},gamesList,formatDate:()=>"",toApiDate:()=>"20261217",
