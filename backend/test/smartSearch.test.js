@@ -82,3 +82,30 @@ test("daily cache separates selected dates and bounds retained date history",()=
   h.rememberDailySearchFeed("20261220","nba",[]);
   assert.equal(h.getDailySearchFeed("20261217","nba"),undefined);
 });
+
+test("team search rendering keeps its upcoming path, excludes completed and out-of-window results, and reports matches",()=>{
+  const h=harness();
+  Object.assign(h,{
+    gameSearchInput:{value:"Penguins"},globalSearchTitle:{textContent:"NBA"},globalSearchStatus:{},globalSearchMatches:{},
+    getCurrentServerTime:()=>new Date("2026-12-17T14:00:00Z"),globalSearchPending:false,
+    globalSearchRenderedMarkup:null,searchResultGames:new Map(),searchResultConflicts:new Set(),
+    profileAllowsGame:()=>true,directvNationalConflictKeys:()=>new Set(),gameMatchesSearch:()=>false,
+    isCompletedGame:g=>g.status==="Final",isLiveGame:g=>g.status==="In Progress",
+    formatDate:date=>date.toISOString(),formatTime:x=>x,shortTeamName:(g,side)=>g[side],
+    sportLabels:{nhl:"NHL"},getViewingSourceDisplay:()=>({channel:"659"}),escapeHtml:String,
+    globalSearchTeams:{days:14,partial:false,games:[
+      game("match","Scheduled","2026-12-20T22:00:00Z","nhl"),
+      game("outside","Scheduled","2026-12-31T22:00:00Z","nhl"),
+      game("boundary","Scheduled","2026-12-31T12:00:00Z","nhl"),
+      game("final","Final","2026-12-20T22:00:00Z","nhl"),
+      game("cancel","Canceled","2026-12-20T22:00:00Z","nhl")
+    ]}
+  });
+  const start=html.indexOf("function renderGlobalSearch(){");
+  vm.runInContext(html.slice(start,html.indexOf("async function updateGlobalSearch(){",start)),h);
+  h.renderGlobalSearch();
+  assert.equal(h.globalSearchTitle.textContent,"Upcoming games");
+  assert.equal(h.globalSearchStatus.textContent,"2 matches · Team schedules up to 14 days");
+  assert.deepEqual(Array.from(h.searchResultGames.values(),g=>g.id),["match","boundary"]);
+  assert.match(h.globalSearchMatches.innerHTML,/659/);
+});
