@@ -19,7 +19,7 @@ async function runStartup({snapshot=true,failedSport=null,background=false,waitF
   const context=vm.createContext({
     currentGames:background?[game("saved","nba")]:[],favoritesOnly:false,lastWhatsOnClock:0,
     selectedDate:new Date("2026-12-17"),whatsOnLoadGeneration:1,SPORT_CATALOG:sports.map(id=>({id,live:true})),
-    getVisibleSportIds:()=>sports,dateLabel:{},scheduleTitle:{},gamesList,formatDate:()=>"",toApiDate:()=>"20261217",
+    sportTabs:{querySelectorAll:()=>[]},statusText:game=>String(game.status||""),getVisibleSportIds:()=>sports,dateLabel:{},scheduleTitle:{},gamesList,formatDate:()=>"",toApiDate:()=>"20261217",
     showScheduleProgress:(label,percent)=>progress.push(percent),hideStatus(){},updateDateMeta(){},syncServerTime(){},
     wakeBackend:async()=>({}),fetchScheduleSnapshot:async()=>snapshot?{updatedAt:"2026-12-17T12:00:00Z",feeds:{nba:[game("saved","nba")]}}:null,
     filterGamesForViewingMode:games=>games,
@@ -33,9 +33,10 @@ async function runStartup({snapshot=true,failedSport=null,background=false,waitF
     document:{hidden:false,createElement:()=>({setAttribute(){}})},navigator:{onLine:true},console,
     setTimeout:fn=>{fn();return 0},
   });
+  vm.runInContext(html.slice(html.indexOf("const dailySportTotals=new Map()"),html.indexOf("function renderSportTabs")),context);
   vm.runInContext(source,context);
   await context.updateWhatsOn(1,background);
-  return {rendered,progress,attempts,requests,currentGames:context.currentGames.map(g=>g.id).sort()};
+  return {rendered,progress,attempts,requests,nbaTotal:context.dailySportCountLabel("nba"),soccerTotal:context.dailySportCountLabel("soccer"),allTotal:context.dailySportCountLabel("whats-on"),currentGames:context.currentGames.map(g=>g.id).sort()};
 }
 
 test("saved schedule stays visible until the combined live schedule is ready",async()=>{
@@ -43,6 +44,8 @@ test("saved schedule stays visible until the combined live schedule is ready",as
   assert.deepEqual(result.rendered,["saved","late,live"]);
   assert.equal(result.requests.length,8);
   assert.equal(result.progress.at(-1),100);
+  assert.equal(result.allTotal,"2");
+  assert.equal(result.nbaTotal,"1");
 });
 
 test("cold startup publishes core games first then the combined schedule",async()=>{
@@ -54,6 +57,7 @@ test("cold startup publishes core games first then the combined schedule",async(
 test("a failed feed is retried without discarding successful feeds",async()=>{
   const result=await runStartup({failedSport:"soccer"});
   assert.equal(result.attempts.soccer,2);
+  assert.equal(result.soccerTotal,"1");
   assert.deepEqual(result.rendered,["saved","live","late,live"]);
 });
 
