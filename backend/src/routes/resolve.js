@@ -266,6 +266,8 @@ function normalizeEvent(event, sportLabel, metadata = {}) {
     homeTeamId: homeTeam?.team?.id != null ? String(homeTeam.team.id) : null,
     startTime: event?.date ?? null,
     status: event?.status?.type?.description ?? competition?.status?.type?.description ?? null,
+    state: event?.status?.type?.state ?? competition?.status?.type?.state ?? null,
+    completed: event?.status?.type?.completed ?? competition?.status?.type?.completed ?? null,
     network: getBroadcast(competition),
     venue: competition?.venue?.fullName ?? null,
     division: metadata.division ?? null,
@@ -290,6 +292,8 @@ function normalizeSingleEvent(event, sportLabel, leagueLabel, fallbackName, netw
     homeTeamId: null,
     startTime: event?.date ?? competition?.date ?? null,
     status: event?.status?.type?.description ?? competition?.status?.type?.description ?? null,
+    state: event?.status?.type?.state ?? competition?.status?.type?.state ?? null,
+    completed: event?.status?.type?.completed ?? competition?.status?.type?.completed ?? null,
     network: networkOverride ?? getBroadcast(competition),
     venue: competition?.venue?.fullName ?? event?.venue?.fullName ?? null,
     division: null,
@@ -342,6 +346,7 @@ function enrichMlbGames(games, schedule) {
         .map((item) => String(item?.name || "").replace(/, presented by .*/i, "").trim()));
       official.set(mlbMatchupKey(game?.teams?.away?.team?.name, game?.teams?.home?.team?.name), {
         status: game?.status?.detailedState ?? game?.status?.abstractGameState ?? null,
+        state: ({Preview:"pre",Live:"in",Final:"post"})[game?.status?.abstractGameState] ?? null,
         broadcasts
       });
     }
@@ -355,6 +360,8 @@ function enrichMlbGames(games, schedule) {
     return {
       ...game,
       status: match.status ?? game.status,
+      state: match.state ?? game.state,
+      completed: match.state ? match.state==="post" : game.completed,
       network: uniqueNames([...(match.broadcasts ?? []), ...supplementalStreaming]).join(", ")
     };
   });

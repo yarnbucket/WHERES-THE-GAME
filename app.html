@@ -1026,7 +1026,9 @@
 .sport-badge i{font-style:normal;letter-spacing:0}
 .sport-badge.accent-amber{border-color:#ffbe45}.sport-badge.accent-violet{border-color:#c191ff}.sport-badge.accent-ice{border-color:#79dcff}.sport-badge.accent-red{border-color:#ff6974}
 .game-card .game-sport{min-width:0;flex-wrap:wrap}
-.game-live-badge{flex:none;padding:3px 8px;border:1px solid #70ffac;border-radius:999px;background:#07351f;color:#83ffaf;font-size:12px;font-weight:900;letter-spacing:.07em;line-height:1.2;box-shadow:0 0 7px #35df8866}
+.game-time-live{position:relative}
+.game-time-live .game-time-slot{visibility:hidden}
+.game-time-live .game-live-badge{position:absolute;inset:0;display:grid;place-items:center;color:#83ffaf;font-size:.88em;font-weight:900;letter-spacing:.05em;line-height:1.1;white-space:nowrap}
 .status.schedule-progress{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:10px;background:#162437;color:#fff;border:1px solid #a88124;text-shadow:0 1px 3px #000}
 .status.schedule-progress::before{content:"";position:absolute;inset:0 auto 0 0;width:var(--schedule-progress,0%);background:#a16d00;border-right:2px solid #ffd74c;z-index:-1}
 .status.schedule-progress.waking::before{width:28%;background:linear-gradient(90deg,transparent,#a16d00);animation:schedule-wake 1.5s linear infinite}
@@ -1058,6 +1060,8 @@ body:has(#gamesList .whats-section .games) #status.schedule-loading{display:none
 .compact-time{font-size:13px;font-weight:850;font-variant-numeric:tabular-nums;line-height:1.1}
 .compact-time{white-space:nowrap}
 .compact-time b{color:#83ffaf;display:block}
+.compact-game>summary>.compact-time{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;block-size:2.3em;min-width:0;max-width:100%;overflow:hidden}
+.compact-live-score{display:block;max-width:100%;font-size:.92em;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 .compact-channel{text-align:right;color:#ffd174}
 .compact-channel-caption{display:block;margin-top:3px;font-size:8px;line-height:1.1;letter-spacing:0}
 .compact-channel-number{display:block;white-space:nowrap;font-size:22px;font-weight:900;line-height:1;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
@@ -2551,14 +2555,20 @@ function formatCurrentEasternTime(){
 }
 
 function statusText(game){const s=game?.status;if(typeof s==="string")return s.toLowerCase();if(s&&typeof s==="object")return [s.type?.name,s.type?.state,s.type?.description,s.type?.detail,s.name,s.state,s.description,s.detail].filter(Boolean).join(" ").toLowerCase();return""}
-function isLiveGame(game){const s=statusText(game);return s.includes("in progress")||s.includes("inprogress")||s.includes("live")||s.includes("halftime")||s.includes("intermission")||s.includes("end of")||s.includes("quarter")||s.includes("period")||s.includes("inning")||game?.status?.type?.state==="in"}
+function isLiveGame(game){
+  const s=statusText(game).replace(/_/g," ").trim();
+  if(isCompletedGame(game)||/\b(cancel(?:l)?ed|postponed|abandoned)\b/.test(s))return false;
+  if([game?.state,game?.status?.state,game?.status?.type?.state].some(state=>String(state||"").toLowerCase()==="in"))return true;
+  return /\b(?:in\s*progress|live|half\s*time|intermission|(?:first|second|1st|2nd)\s+half|extra\s*time|overtime|penalt(?:y|ies)\s+shootout|end\s+of\s+(?!game\b|match\b|race\b)|(?:\d+(?:st|nd|rd|th)?|first|second|third|fourth)\s+(?:quarter|period|inning|set|round)|(?:quarter|period|inning|set|round)\s+\d+|(?:top|bottom|middle)\s+\d+(?:st|nd|rd|th)?)\b/i.test(s);
+}
 function remainingGames(games){
   const now=getCurrentServerTime()?.getTime()??Date.now();
   return games.filter(game=>{
-    if(isCompletedGame(game))return false;
+    if(isCompletedGame(game)||/\b(cancel(?:l)?ed|postponed|abandoned)\b/i.test(statusText(game)))return false;
     if(isLiveGame(game))return true;
     const start=Date.parse(game?.startTime||"");
-    return !Number.isFinite(start)||start>now;
+    // Allow the provider a short handoff window to confirm live status; don't mark it LIVE prematurely.
+    return !Number.isFinite(start)||start>now||now-start<300_000;
   });
 }
 function remainingGameCount(){
@@ -2592,7 +2602,7 @@ function isCompletedGame(game){
   if([game?.completed,status?.completed,status?.type?.completed].includes(true))return true;
   if([game?.state,status?.state,status?.type?.state].includes("post"))return true;
   const labels=[statusText(game),game?.state,typeof status?.type==="string"?status.type:""].join(" ").replace(/_/g," ");
-  return /\b(final|completed?|game over|full[ -]time|finished|ended|post[ -]?game)\b/i.test(labels);
+  return /\b(final|completed?|game over|full[ -]time|finished|ended|post[ -]?game|end of (?:game|match|race))\b/i.test(labels);
 }
 
 function activeOrFutureGames(games){
@@ -3763,7 +3773,7 @@ function renderCompactGame(game,conflicts,openGames,hideEspnPlus=false){
   const key=escapeHtml(encodeURIComponent(gameIdentityKey(game)));
   const live=isLiveGame(game)&&!isCompletedGame(game);
   const away=live?liveScore(game.awayScore):"",home=live?liveScore(game.homeScore):"";
-  const score=away!==""&&home!==""?` ${away}–${home}`:"";
+  const score=away!==""&&home!==""?`${away}–${home}`:"";
   const source=getViewingSourceDisplay(game,conflicts,hideEspnPlus);
   const channel=source.channel&&source.channel!=="—"?source.channel:(game.broadcast||game.network||"—");
   const numbers=compactChannelNumbers(source,channel);
@@ -3781,7 +3791,7 @@ function renderCompactGame(game,conflicts,openGames,hideEspnPlus=false){
   const colors=palette?` style="--compact-love-primary:${palette.primary};--compact-love-secondary:${palette.secondary}"`:"";
   return `<details class="compact-game${palette?" compact-love":""}"${colors} data-compact-game="${key}"${openGames.has(key)?" open":""}>
     <summary>
-      <span class="compact-time">${live?`<b>LIVE</b>${score}`:escapeHtml(formatTime(game.startTime).replace(/\s+ET$/,""))}</span>
+      <span class="compact-time">${live?`<b>LIVE</b>${score?`<span class="compact-live-score" title="${escapeHtml(score)}">${escapeHtml(score)}</span>`:""}`:escapeHtml(formatTime(game.startTime).replace(/\s+ET$/,""))}</span>
       <span class="compact-matchup">${sportBadge(game._sportKey,sport,true,game)}${matchup}</span>
       <span class="compact-channel" title="${escapeHtml(source.channelCaption?source.note:(game.broadcast||game.network||source.label))}">${channelText}${source.channelCaption?`<small class="compact-channel-caption">${escapeHtml(source.channelCaption)}</small>`:""}</span>
     </summary>
@@ -4050,7 +4060,7 @@ function tickWhatsOn(){
   const now=getCurrentServerTime()?.getTime()??Date.now();
   if(lastWhatsOnClock && currentGames.some(game=>{
     const start=Date.parse(game.startTime);
-    return start>lastWhatsOnClock && start<=now && !isLiveGame(game) && !isCompletedGame(game);
+    return start+300_000>lastWhatsOnClock && start+300_000<=now && !isLiveGame(game) && !isCompletedGame(game);
   }))renderWhatsOn(currentGames);
   lastWhatsOnClock=now;
   if(Date.now()>=nextWhatsOnFetch && navigator.onLine!==false)loadWhatsOn(true);
@@ -4152,7 +4162,14 @@ async function updateWhatsOn(thisLoad,background){
   const coreIds=["nfl","ncaaf","nba","ncaab","nhl","mlb"];
   const core=coreIds.map(id=>liveSports.find(s=>s.id===id)).filter(Boolean);
   const other=liveSports.filter(s=>!coreIds.includes(s.id));
-  const orderedSports=[...core,...other];
+  const coreOrder=[...core,...other];
+  // On background scans, start games that were already live ahead of unrelated sports.
+  const livePriority=new Set(background?previousGames.filter(isLiveGame).map(game=>game._sportKey):[]);
+  const orderedSports=[...coreOrder.filter(sport=>livePriority.has(sport.id)),...coreOrder.filter(sport=>!livePriority.has(sport.id))];
+  const liveSignature=games=>JSON.stringify(games.filter(game=>{
+    const start=Date.parse(game.startTime||"");
+    return isLiveGame(game)&&Number.isFinite(start)&&toApiDate(new Date(start))===date;
+  }).map(game=>JSON.stringify([game.id||game.name,game.startTime,game.awayScore,game.homeScore,game.status,game.state])).sort());
   const coreKeys=new Set(core.map(s=>s.id));
   let coreRemaining=core.length;
   let nextSport=0;
@@ -4186,6 +4203,13 @@ async function updateWhatsOn(thisLoad,background){
       if(result.error)failed++;
       if(coreKeys.has(sport.id))coreRemaining--;
       if(!background)showScheduleProgress(coreRemaining?"Checking core sports…":"Loading more sports…",Math.floor(100*completed/liveSports.length));
+
+      // Publish an actual live score/status transition immediately on a background scan.
+      // The existing reconciliation changes only affected nodes, and no extra requests are needed.
+      if(background&&!result.error&&liveSignature(currentGames.filter(game=>game._sportKey===sport.id))!==liveSignature(result.games||[])){
+        currentGames=buildLoadedGames();
+        renderWhatsOn(currentGames);
+      }
 
       // Keep the saved schedule stable. If it is absent, show a usable core
       // result early (or other games after all core feeds have responded).
@@ -4331,9 +4355,8 @@ function renderGame(game,conflictKeys,hideEspnPlus=false){
   return `<article class="game-card${teamPalette?" loved-team-colors":""}" data-game-key="${gameKey}"${themeStyle}>
     <div class="card-main">
       <div class="card-top">
-        <strong class="game-time">${formatTime(game.startTime)}</strong>
+        <strong class="game-time${live?" game-time-live":""}"><span class="game-time-slot">${formatTime(game.startTime)}</span>${live?'<span class="game-live-badge">LIVE</span>':""}</strong>
         <span class="game-network">${escapeHtml(network)}</span>
-        ${live?'<span class="game-live-badge">LIVE</span>':""}
         <button class="favorite ${favorite?"active":""}" data-game-key="${gameKey}" aria-label="Favorite">${favorite?"★":"☆"}</button>
       </div>
       ${main}
