@@ -157,6 +157,56 @@ async function checkScheduleReconciliation() {
   }
 }
 
+// Exercise the actual startup queue using controlled network responses.
+async function checkStartupRequestQueue() {
+  const context=await browser.newContext({viewport:{width:412,height:915},serviceWorkers:"block"});
+  const page=await context.newPage();
+  const requested=[];
+  let releaseSlow,markLater;
+  const slow=new Promise(resolve=>{releaseSlow=resolve});
+  const later=new Promise(resolve=>{markLater=resolve});
+  const cors={"access-control-allow-origin":new URL(FRONTEND).origin};
+  let timeout;
+  try {
+    if(process.env.GITHUB_EVENT_NAME==="pull_request"){
+      const candidate=readFileSync(new URL("../app.html",import.meta.url),"utf8");
+      await context.route(url=>url.origin===new URL(FRONTEND).origin&&url.pathname===new URL("app.html",FRONTEND).pathname,
+        route=>route.fulfill({status:200,contentType:"text/html; charset=utf-8",body:candidate}));
+    }
+    await context.route(url=>url.origin==="https://raw.githubusercontent.com"&&url.pathname.endsWith("/schedule-snapshot.json"),
+      route=>route.fulfill({status:404,headers:cors,body:""}));
+    await context.route(url=>url.origin===BACKEND&&["/health","/resolve"].includes(url.pathname),async route=>{
+      const url=new URL(route.request().url());
+      if(url.pathname==="/health"){
+        return route.fulfill({status:200,contentType:"application/json",headers:cors,body:JSON.stringify({status:"ok",serverTime:new Date().toISOString()})});
+      }
+      const sport=url.searchParams.get("sport");
+      requested.push(sport);
+      if(sport==="rugby")markLater();
+      if(sport==="nfl")await slow;
+      const data={status:"ok",sport,date:url.searchParams.get("date"),count:0,games:[]};
+      return route.fulfill({status:200,contentType:"application/json",headers:cors,body:JSON.stringify(data)});
+    });
+    await page.goto(`${FRONTEND}?queue=${Date.now()}`,{waitUntil:"domcontentloaded",timeout:60000});
+    // Rugby must start even though the first NFL request has not responded.
+    await Promise.race([later,new Promise((_,reject)=>{timeout=setTimeout(()=>reject(new Error("Slow core feed blocked later sports")),10000)})]);
+    clearTimeout(timeout);
+    releaseSlow();
+    await page.waitForFunction(()=>typeof nextWhatsOnFetch==="number"&&Number.isFinite(nextWhatsOnFetch),null,{timeout:20000});
+    const before=requested.filter(s=>s==="nba").length;
+    await page.evaluate(()=>Promise.all([
+      fetchSportGamesForWhatsOn("nba","20261217"),fetchSportGamesForWhatsOn("nba","20261217")
+    ]));
+    assert.equal(requested.filter(s=>s==="nba").length,before+1,"Duplicate browser fetch was not coalesced");
+    assert.ok(requested.includes("nfl")&&requested.includes("rugby"));
+    console.log("WTG STARTUP QUEUE PASS: later feeds bypass slow NFL; identical overlapping requests share one network fetch.");
+  } finally {
+    clearTimeout(timeout);
+    releaseSlow();
+    await context.close();
+  }
+}
+
 const stream = { source: "Paramount+", service: "Paramount+", type: "streaming" };
 const fixture = {
   status: "ok", sport: "rugby", date: TEST_DATE, count: 1,
@@ -174,6 +224,7 @@ try {
   await checkBrowser(fixture);
   await checkBrowser();
   await checkScheduleReconciliation();
+  await checkStartupRequestQueue();
 } catch (error) {
   console.error("WTG BROWSER VALIDATION FAILED:", error);
   process.exitCode = 1;
