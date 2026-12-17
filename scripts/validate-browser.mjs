@@ -210,6 +210,8 @@ async function checkScheduleReconciliation() {
 async function checkStartupRequestQueue() {
   const context=await browser.newContext({viewport:{width:412,height:915},serviceWorkers:"block"});
   const page=await context.newPage();
+  const fixtureTime=new Date("2026-12-17T14:00:00Z");
+  await page.clock.setFixedTime(fixtureTime);
   const requested=[];
   let releaseSlow,markLater;
   const slow=new Promise(resolve=>{releaseSlow=resolve});
@@ -227,7 +229,7 @@ async function checkStartupRequestQueue() {
     await context.route(url=>url.origin===BACKEND&&["/health","/resolve"].includes(url.pathname),async route=>{
       const url=new URL(route.request().url());
       if(url.pathname==="/health"){
-        return route.fulfill({status:200,contentType:"application/json",headers:cors,body:JSON.stringify({status:"ok",serverTime:new Date().toISOString()})});
+        return route.fulfill({status:200,contentType:"application/json",headers:cors,body:JSON.stringify({status:"ok",serverTime:fixtureTime.toISOString()})});
       }
       const sport=url.searchParams.get("sport");
       requested.push(sport);
@@ -251,6 +253,26 @@ async function checkStartupRequestQueue() {
     assert.equal(await page.locator('button[data-sport="whats-on"] .sport-tab-count').textContent(),"(2)");
     assert.equal(await pendingTab.evaluate(el=>el===document.querySelector('button[data-sport="nfl"]')),true,"Feed updates must preserve tab nodes");
     assert.equal(await page.locator("#dateMeta").isVisible(),false,"Redundant header row must not occupy space");
+    const mlb=page.locator('button[data-sport="mlb"]');
+    const mlbNode=await mlb.elementHandle();
+    assert.equal(await mlb.isVisible(),true,"Smart Mode is opt-in");
+    await page.evaluate(()=>{const input=document.getElementById("smartSeasonSetting");input.checked=true;input.dispatchEvent(new Event("change"))});
+    assert.equal(await mlb.isVisible(),false,"Off-season MLB is hidden");
+    assert.equal(await page.locator('button[data-sport="wnba"]').isVisible(),false);
+    assert.equal(await page.locator('button[data-sport="nfl"]').isVisible(),true);
+    assert.equal(await page.locator('button[data-sport="nba"]').isVisible(),true,"In-season zero does not hide NBA");
+    assert.ok(requested.includes("mlb"),"Off-season schedules are still checked");
+    await page.evaluate(()=>{recordDailySportCount("20261217",{sportKey:"mlb",error:"timeout",games:[]})});
+    assert.equal(await mlb.isVisible(),false,"Failed feed preserves season state");
+    await page.evaluate(()=>{recordDailySportCount("20261217",{sportKey:"mlb",games:[{id:"opening",startTime:"2026-12-17T23:00:00Z",status:"Scheduled"}]})});
+    assert.equal(await mlb.isVisible(),true,"A discovered game restores the tab");
+    await page.evaluate(()=>{recordDailySportCount("20261217",{sportKey:"mlb",games:[]})});
+    assert.equal(await mlb.isVisible(),true,"Season stays visible on a day without games");
+    assert.equal(await mlbNode.evaluate(el=>el===document.querySelector('button[data-sport="mlb"]')),true);
+    await page.evaluate(()=>{const input=document.getElementById("smartSeasonSetting");input.checked=false;input.dispatchEvent(new Event("change"))});
+    assert.equal(await page.locator('button[data-sport="wnba"]').isVisible(),true,"Off restores enabled sports");
+    console.log("WTG SMART SEASON PASS: season latching, off-season detection, enabled tabs restored, unchanged tab nodes.");
+
     const before=requested.filter(s=>s==="nba").length;
     await page.evaluate(()=>Promise.all([
       fetchSportGamesForWhatsOn("nba","20261217"),fetchSportGamesForWhatsOn("nba","20261217")

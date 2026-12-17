@@ -8,6 +8,7 @@ function harness(){
   const i=html.indexOf("const dailySportTotals=new Map()");
   assert.ok(i>=0,"daily total calculation is not implemented");
   const context=vm.createContext({
+    observeSmartSeasonCount(){},
     selectedDate:new Date("2026-12-17T17:00:00Z"),
     toApiDate:date=>new Intl.DateTimeFormat("en-CA",{timeZone:"America/New_York",year:"numeric",month:"2-digit",day:"2-digit"}).format(date).replaceAll("-",""),
     SPORT_CATALOG:[{id:"nfl",live:true},{id:"nba",live:true},{id:"other",live:false}],
