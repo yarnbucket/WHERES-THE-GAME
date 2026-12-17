@@ -1156,6 +1156,7 @@ body:has(#gamesList .whats-section .games) #status.schedule-loading{display:none
 .sport-tabs button:is([data-sport="ncaaw"],[data-sport="softball"])::after,
 .college-filter-strip button[data-college-filter="women"]::after,
 .sport-tabs button:is([data-sport="collegesoccer"],[data-sport="collegevolleyball"])::after{content:"";position:absolute;inset:auto 8px 3px;height:2px;border-radius:2px;background:var(--menu-division-accent,linear-gradient(90deg,#a9dcff 50%,#ffb7d5 50%));pointer-events:none}
+.sport-tabs button[hidden]{display:none!important}
 .sport-tabs button:has(.sport-tab-icon){display:inline-flex;align-items:center;justify-content:center;gap:.35em}
 .sport-tab-icon{flex:none;line-height:1}
 .app:not(.week-mode):has(#sportTabs button[data-sport="whats-on"].active):has(#gamesList > .whats-section) > .section-head{display:none}
@@ -1359,6 +1360,7 @@ body:has(#gamesList .whats-section .games) #status.schedule-loading{display:none
           <option value="sport">Sport</option>
         </select>
       </label>
+      <label class="profile-toggle-row"><span><strong>Smart Season Mode</strong><small>Hide confirmed off-season sports. Turn off to show all enabled tabs.</small></span><span class="switch"><input id="smartSeasonSetting" type="checkbox"><span class="slider"></span></span></label>
       <label class="profile-toggle-row"><span><strong>Developer Mode</strong><small>Show detailed loading progress and saved schedule age.</small></span><span class="switch"><input id="developerModeSetting" type="checkbox"><span class="slider"></span></span></label>
       <h3>TV Provider</h3>
       <p class="settings-copy">DIRECTV is the default. Choose another provider and Where's the Game will remember it on this device.</p>
@@ -2063,6 +2065,86 @@ function applyProfilePreferences(profile){
   saveVisibleSportIds(p.visibleSports);
 }
 
+// Conservative quiet windows, not exact season dates. Ambiguous sports stay visible.
+const SMART_SEASON_WINDOWS={
+  nfl:[3,7],ncaaf:[3,7],mlb:[12,1],nhl:[7,8],nba:[8,8],
+  wnba:[11,3],ncaab:[6,9],ncaaw:[6,9],cbaseball:[7,12],softball:[7,12],
+  collegehockey:[5,8],collegesoccer:[1,6],wrestling:[5,9]
+};
+const SMART_SEASON_PREF="wtg-smart-season-mode";
+const SMART_SEASON_STATE="wtg-smart-season-state-v1";
+function readSmartSeasonPreference(){
+  try{return localStorage.getItem(SMART_SEASON_PREF)==="on"}catch{return false}
+}
+function readSmartSeasonState(){
+  const state=Object.create(null);
+  try{
+    const saved=JSON.parse(localStorage.getItem(SMART_SEASON_STATE)||"null");
+    for(const sport of Object.keys(SMART_SEASON_WINDOWS)){
+      const entry=saved?.[sport];
+      if(entry&&typeof entry.hidden==="boolean"&&(entry.seenQuietKey===null||/^\d{4}-\d{2}$/.test(entry.seenQuietKey)))state[sport]=entry;
+    }
+  }catch{}
+  return state;
+}
+let smartSeasonMode=readSmartSeasonPreference();
+const smartSeasonState=readSmartSeasonState();
+function smartQuietWindow(sport,date){
+  if(!Object.hasOwn(SMART_SEASON_WINDOWS,sport)||!/^\d{8}$/.test(date))return null;
+  const [first,last]=SMART_SEASON_WINDOWS[sport],month=Number(date.slice(4,6)),year=Number(date.slice(0,4));
+  if(month<1||month>12)return null;
+  if(first<=last?(month<first||month>last):(month>last&&month<first))return null;
+  return (first>last&&month<=last?year-1:year)+"-"+String(first).padStart(2,"0");
+}
+function smartSeasonIsHidden(sport){
+  return Object.hasOwn(SMART_SEASON_WINDOWS,sport)&&smartSeasonState[sport]?.hidden===true;
+}
+function updateSmartSeasonTabs(){
+  const onlyToday=toApiDate(selectedDate)===toApiDate(getCurrentServerTime());
+  for(const button of sportTabs.querySelectorAll("button[data-sport]")){
+    const sport=button.dataset.sport;
+    const hidden=smartSeasonMode&&onlyToday&&sport!==selectedSport&&smartSeasonIsHidden(sport);
+    if(button.hidden!==hidden)button.hidden=hidden;
+  }
+}
+function observeSmartSeasonCount(date,sport,count,today=toApiDate(getCurrentServerTime())){
+  if(date!==today||!Object.hasOwn(SMART_SEASON_WINDOWS,sport)||!Number.isInteger(count)||count<0)return;
+  const quietKey=smartQuietWindow(sport,today);
+  const before=smartSeasonState[sport];
+  let next;
+  if(count>0)next={hidden:false,seenQuietKey:quietKey};
+  else if(quietKey&&before?.seenQuietKey!==quietKey)next={hidden:true,seenQuietKey:null};
+  else return;
+  if(before?.hidden===next.hidden&&before?.seenQuietKey===next.seenQuietKey)return;
+  smartSeasonState[sport]=next;
+  try{localStorage.setItem(SMART_SEASON_STATE,JSON.stringify(smartSeasonState))}catch{}
+  if(smartSeasonMode&&before?.hidden!==next.hidden)updateSmartSeasonTabs();
+}
+function observeSmartSeasonSnapshot(snapshot){
+  const today=toApiDate(getCurrentServerTime());
+  const limit=new Date(Date.UTC(Number(today.slice(0,4)),Number(today.slice(4,6))-1,Number(today.slice(6,8))+6,12));
+  const lastDay=toApiDate(limit);
+  for(const [day,feeds] of Object.entries(snapshot?.days||{})){
+    if(!/^\d{8}$/.test(day)||day<today||day>lastDay||!feeds)continue;
+    for(const sport of Object.keys(SMART_SEASON_WINDOWS)){
+      if(!Array.isArray(feeds[sport]))continue;
+      const hasGame=feeds[sport].some(game=>{
+        if(!game||/\b(cancel(?:l)?ed|postponed|abandoned)\b/i.test(statusText(game)))return false;
+        const start=Date.parse(game.startTime||"");
+        return Number.isFinite(start)&&toApiDate(new Date(start))===day;
+      });
+      if(hasGame)observeSmartSeasonCount(today,sport,1,today);
+    }
+  }
+}
+const smartSeasonSetting=document.getElementById("smartSeasonSetting");
+smartSeasonSetting.checked=smartSeasonMode;
+smartSeasonSetting.addEventListener("change",()=>{
+  smartSeasonMode=smartSeasonSetting.checked;
+  try{localStorage.setItem(SMART_SEASON_PREF,smartSeasonMode?"on":"off")}catch{}
+  updateSmartSeasonTabs();
+});
+
 // Live daily totals are kept independently of the remaining-games display.
 const dailySportTotals=new Map();
 let dailyTotalsDate=null;
@@ -2107,6 +2189,7 @@ function recordDailySportCount(date,result){
     events.add(game.id!=null?String(game.id):[game.name,game.away,game.home,game.startTime].join("|"));
   }
   dailySportTotals.set(sportKey,events.size);
+  observeSmartSeasonCount(date,sportKey,events.size);
   updateSportTabCounts();
 }
 function sportTabCountMarkup(){
@@ -2128,6 +2211,7 @@ function renderSportTabs(){
     .map(s=>`<button data-sport="${s.id}" class="${s.id===selectedSport?"active":""}"><span class="sport-tab-icon" aria-hidden="true">${sportVisual(s.id)[0]}</span><span>${escapeHtml(s.tab)}</span>${sportTabCountMarkup()}</button>`)
     .join("");
   sportTabs.innerHTML=whatsOn+sports;
+  updateSmartSeasonTabs();
   updateSportTabCounts();
 }
 
@@ -3976,6 +4060,7 @@ function loadScheduleSnapshot(){
     }catch{return null}
   })().then(snapshot=>{
     if(!snapshot)scheduleSnapshotExpires=Date.now()+10_000;
+    else observeSmartSeasonSnapshot(snapshot);
     return snapshot;
   });
   return scheduleSnapshotRequest;
@@ -4322,6 +4407,7 @@ async function loadLoveWeek(){
   }catch(error){if(weekLoad!==whatsOnLoadGeneration||scheduleView!=="week")return;console.error(error);setStatus("Could not load the LOVE-team week. Refresh in a moment.")}
 }
 async function loadGames(){
+  updateSmartSeasonTabs();
   updateSportTabCounts();
   if(scheduleView==="week")return loadLoveWeek();
   if(selectedSport==="whats-on"){updateDateMeta();return loadWhatsOn()}
