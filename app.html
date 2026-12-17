@@ -3599,6 +3599,8 @@ function whatsOnListingType(game){
   return televised||streams.includes("PRIME")||streams.includes("YouTube")||(Boolean(game.startTime)&&((game.racingSeries==="smx"&&streams.includes("Peacock"))||(game.racingSeries==="micro-sprints"&&streams.includes("FloRacing"))))?"card":null;
 }
 
+let lastWhatsOnMarkup=null,lastWhatsOnSection=null;
+
 function renderWhatsOn(games){
   const sorted=sortWhatsOnGames(remainingGames(games),whatsOnSort);
   const groups=new Map(),rows=[],cards=[];
@@ -3643,7 +3645,16 @@ function renderWhatsOn(games){
   const empty="No games found for this date.";
   const compact=whatsOnView==="compact";
   const toggle=selectedViewingMode==="standard"?`<button type="button" class="espn-visibility" aria-label="Show ESPN+ games" aria-pressed="${showEspnPlus}">ESPN+ ${showEspnPlus?"ON":"OFF"}</button>`:"";
-  gamesList.innerHTML=`<section class="whats-section${compact?" whats-compact-section":""}"><div class="whats-section-head whats-schedule-sticky">${compact?`<span class="whats-time-heading">TIME (ET)</span><div class="whats-schedule-middle"><h3>Schedule</h3>${toggle}</div>`:`<h3>${selectedViewingMode==="standard"?"Game schedule":"Televised Games"}</h3>${toggle}`}<span class="whats-channel-heading" title="Channel">CH</span><span class="whats-count" hidden>${cards.length}</span></div>${freshness}${rows.length?`<div class="games${whatsOnView==="compact"?" compact-schedule":""}">${body}</div>`:`<div class="whats-empty">${empty}</div>`}</section>`;
+  const markup=`<section class="whats-section${compact?" whats-compact-section":""}"><div class="whats-section-head whats-schedule-sticky">${compact?`<span class="whats-time-heading">TIME (ET)</span><div class="whats-schedule-middle"><h3>Schedule</h3>${toggle}</div>`:`<h3>${selectedViewingMode==="standard"?"Game schedule":"Televised Games"}</h3>${toggle}`}<span class="whats-channel-heading" title="Channel">CH</span><span class="whats-count" hidden>${cards.length}</span></div>${freshness}${rows.length?`<div class="games${whatsOnView==="compact"?" compact-schedule":""}">${body}</div>`:`<div class="whats-empty">${empty}</div>`}</section>`;
+  // Compare generated markup, not live DOM (patches and logo loaders modify it).
+  // The section identity also prevents reusing a stale view after navigation.
+  if(markup===lastWhatsOnMarkup&&lastWhatsOnSection&&gamesList.firstElementChild===lastWhatsOnSection){
+    updateDateMeta();
+    return;
+  }
+  gamesList.innerHTML=markup;
+  lastWhatsOnMarkup=markup;
+  lastWhatsOnSection=gamesList.firstElementChild;
   gamesList.querySelector(".espn-visibility")?.addEventListener("click",()=>{
     showEspnPlus=!showEspnPlus;
     localStorage.setItem("wtg-show-espn-plus",showEspnPlus?"on":"off");
@@ -3814,7 +3825,7 @@ async function updateWhatsOn(thisLoad,background){
       currentGames=filterGamesForViewingMode(snapshotGames,date);
       if(currentGames.length){
         renderWhatsOn(currentGames);
-        if(gamesList.querySelector(".games")){hideStatus();updateDateMeta()}
+        updateDateMeta()
       }
     }
     const health=await wake;
@@ -3851,26 +3862,27 @@ async function updateWhatsOn(thisLoad,background){
   for(const batch of batches){
     if(thisLoad!==whatsOnLoadGeneration)return;
     const label=batch===core&&core.length?"Checking core sports…":"Loading more sports…";
-    if(!background&&!scheduleVisible)showScheduleProgress(label,Math.floor(100*completed/liveSports.length));
+    if(!background)showScheduleProgress(label,Math.floor(100*completed/liveSports.length));
     await Promise.all(batch.map(async sport=>{
       const result=await fetchSportGamesForWhatsOn(sport.id,date);
       if(thisLoad!==whatsOnLoadGeneration)return;
       results.push(result);
       completed++;
       if(result.error)failed++;
-      if(background)return;
-
-      currentGames=buildLoadedGames();
-      if(currentGames.length)renderWhatsOn(currentGames);
-      scheduleVisible=Boolean(gamesList.querySelector(".games"));
-      if(scheduleVisible){
-        hideStatus();
-        updateDateMeta();
-      }else{
-        gamesList.innerHTML="";
-        showScheduleProgress(label,Math.floor(100*completed/liveSports.length));
-      }
+      if(!background)showScheduleProgress(label,Math.floor(100*completed/liveSports.length));
     }));
+    if(thisLoad!==whatsOnLoadGeneration)return;
+
+    // Once a usable schedule exists, keep it stable until all feeds finish.
+    // On a cold start, publish the first usable batch (core sports first).
+    if(!background&&!scheduleVisible&&completed<liveSports.length){
+      currentGames=buildLoadedGames();
+      if(currentGames.length){
+        renderWhatsOn(currentGames);
+        scheduleVisible=Boolean(gamesList.querySelector(".games"));
+        if(!scheduleVisible)gamesList.innerHTML="";
+      }
+    }
   }
 
   const serverTime=results.map(x=>x.serverTime).find(Boolean);
@@ -3881,9 +3893,11 @@ async function updateWhatsOn(thisLoad,background){
     currentGames=buildLoadedGames();
     hideStatus();
     renderWhatsOn(currentGames);
+    gamesList.querySelector("[data-feed-retry-notice]")?.remove();
     if(!failed)return;
     const notice=document.createElement("div");
     notice.className="whats-empty";
+    notice.setAttribute("data-feed-retry-notice","");
     notice.setAttribute("role","status");
     notice.textContent=retrying
       ?`Retrying ${failed} sports feed${failed===1?"":"s"}. Available games are shown above.`
@@ -3900,14 +3914,15 @@ async function updateWhatsOn(thisLoad,background){
     const pending=results.map((result,index)=>result.error?index:-1).filter(index=>index>=0);
     // Keep recovery traffic lower than the initial scan.
     for(let i=0;i<pending.length;i+=2){
+      const before=failed;
       await Promise.all(pending.slice(i,i+2).map(async index=>{
         const result=await fetchSportGamesForWhatsOn(results[index].sportKey,date);
         if(thisLoad!==whatsOnLoadGeneration||result.error)return;
         results[index]=result;
         failed--;
-        publishSchedule(failed>0);
       }));
       if(thisLoad!==whatsOnLoadGeneration)return;
+      if(failed!==before)publishSchedule(failed>0);
       if(document.hidden||navigator.onLine===false)break;
     }
     if(document.hidden||navigator.onLine===false)break;
@@ -4313,7 +4328,7 @@ providerOptions?.addEventListener("click",e=>{
 profileSelect?.addEventListener("change",()=>{profileSaveStatus.textContent=profileSelect.value===getActiveProfileName()?"This profile is active.":`Press LOAD PROFILE to use ${profileSelect.value}.`});
 document.getElementById("loadProfileBtn")?.addEventListener("click",()=>{
   if(!activateProfile(profileSelect.value))return;
-  renderProfileSettings();renderViewingModeSettings();renderProviderSettings();renderSportsSettings();renderSportTabs();showProfileSaved();loadGames();hydrateLoveTeamPalettes().then(changed=>{if(changed)loadGames()});
+  renderProfileSettings();renderViewingModeSettings();renderProviderSettings();renderSportsSettings();renderSportTabs();showProfileSaved();loadGames();hydrateLoveTeamPalettes().then(changed=>{if(changed&&currentGames.length)rerenderSchedule()});
 });
 document.getElementById("newProfileBtn")?.addEventListener("click",()=>{
   const name=profileNameInput.value;
@@ -4443,7 +4458,7 @@ setInterval(()=>{tickWhatsOn();updateDateMeta()},1000);
 document.addEventListener("visibilitychange",tickWhatsOn);
 window.addEventListener("online",tickWhatsOn);
 loadGames();
-hydrateLoveTeamPalettes().then(changed=>{if(changed)loadGames()});
+hydrateLoveTeamPalettes().then(changed=>{if(changed&&currentGames.length)rerenderSchedule()});
 
 let deferredInstallPrompt=null;
 const installAppBtn=document.getElementById("installAppBtn"),installAppStatus=document.getElementById("installAppStatus"),installSummary=document.getElementById("installSummary");
@@ -4467,3 +4482,4 @@ if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.ser
 </script>
 </body>
 </html>
+

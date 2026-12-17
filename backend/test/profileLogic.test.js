@@ -148,7 +148,7 @@ test("at 2 PM What's On counts exactly the televised games it displays",()=>{
     const count=this.innerHTML.match(/class="whats-count"(?: hidden)?>(\d+)</);
     return count?{textContent:count[1]}:null;
   }};
-  const context={getCurrentServerTime:()=>clock,gamesList,
+  const context={getCurrentServerTime:()=>clock,gamesList,lastWhatsOnMarkup:null,lastWhatsOnSection:null,
     selectedSport:"whats-on",scheduleView:"today",favoritesOnly:false,
     selectedViewingMode:"standard",scheduleTitle:{},whatsOnSort:"time",whatsOnView:"cards",showEspnPlus:true,
     filterGamesBySearch:games=>games,isTelevisedGame:game=>game.tv,
@@ -240,7 +240,7 @@ test("open What's On expires scheduled games, restores live games and removes fi
     selectedDate:new Date(start),getVisibleSportIds:()=>["nfl"],SPORT_CATALOG:[{id:"nfl",live:true}],
     toApiDate:()=>"20261205",getActiveProfile:()=>({}),filterGamesForViewingMode:games=>games,
     fetchSportGamesForWhatsOn:async()=>{fetches++;return {sportKey:"nfl",games:[{...game,status}]};},
-    selectedViewingMode:"standard",scheduleTitle:{},hideStatus(){},
+    selectedViewingMode:"standard",scheduleTitle:{},hideStatus(){},gamesList:{querySelector:()=>null},
     renderWhatsOn(games){displayed=Array.from(context.remainingGames(games),game=>game.id);}
   };
   vm.createContext(context);
@@ -362,7 +362,7 @@ test("What's On retries only failed feeds and keeps the available games visible"
     getVisibleSportIds:()=>["nfl","nhl"],SPORT_CATALOG:[{id:"nfl",live:true},{id:"nhl",live:true}],
     toApiDate:()=>"20261207",filterGamesForViewingMode:games=>games,
     document:{hidden:false,createElement:()=>({setAttribute(){}})},navigator:{onLine:true},
-    gamesList:{appendChild(){}},hideStatus(){},setTimeout:callback=>callback(),
+    gamesList:{appendChild(){},querySelector:()=>null},hideStatus(){},setTimeout:callback=>callback(),
     renderWhatsOn:games=>frames.push(Array.from(games,game=>game.id)),
     fetchSportGamesForWhatsOn:async sportKey=>{
       calls.push(sportKey);
@@ -376,3 +376,4 @@ test("What's On retries only failed feeds and keeps the available games visible"
   assert.deepEqual(calls,["nfl","nhl","nhl"]);
   assert.deepEqual(frames,[["nfl"],["nfl","nhl"]]);
 });
+
