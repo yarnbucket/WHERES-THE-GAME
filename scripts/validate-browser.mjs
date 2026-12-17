@@ -1,5 +1,6 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 const FRONTEND = "https://yarnbucket.github.io/WHERES-THE-GAME/";
 const BACKEND = "https://wheres-the-game.onrender.com";
@@ -91,6 +92,13 @@ async function checkScheduleReconciliation() {
     const context = await browser.newContext({ viewport, serviceWorkers: "block" });
     const page = await context.newPage();
     try {
+      // PR validation exercises the candidate HTML without requiring production
+      // deployment. Post-merge validation exercises the actual published file.
+      if(process.env.GITHUB_EVENT_NAME==="pull_request"){
+        const candidate=readFileSync(new URL("../app.html",import.meta.url),"utf8");
+        await context.route(url=>url.origin===new URL(FRONTEND).origin&&url.pathname===new URL("app.html",FRONTEND).pathname,
+          route=>route.fulfill({status:200,contentType:"text/html; charset=utf-8",body:candidate}));
+      }
       await page.goto(`${FRONTEND}?reconcile=${Date.now()}`, { waitUntil: "domcontentloaded", timeout: 60000 });
       await page.waitForFunction(() => typeof reconcileWhatsOnSection === "function", null, { timeout: 20000 });
       const result = await page.evaluate(() => {
