@@ -2,8 +2,10 @@ import express from "express";
 
 import { resolveGame } from "../logic/resolver.js";
 import { lookupDirectvGame } from "../logic/directvGuide.js";
+import { createPendingRequestPool } from "../logic/pendingRequests.js";
 
 const router = express.Router();
+const pendingSchedules = createPendingRequestPool();
 
 const SPORTS = {
   nfl: { sport: "football", league: "nfl", label: "NFL" },
@@ -1106,29 +1108,33 @@ router.get("/", async (req, res) => {
   const date = normalizeDate(req.query.date);
   const providerKey = String(req.query.provider ?? "directv").toLowerCase().trim();
   try {
-    const baseGames = await getBaseGames(sportKey, config, date);
-    const resolvedGames = baseGames.map((game) => {
-      const resolved = resolveGame(game, providerKey);
-      if (sportKey === "nfl" && date === "20261207" && /Cowboys$/i.test(game.away) && /Seahawks$/i.test(game.home)) {
-        const alternateLabels = { "209": "ESPN2 ManningCast", "212": "NFL Network Next Gen Stats" };
-        for (const channel of resolved.directv) {
-          if (alternateLabels[channel.directvChannel]) channel.network = alternateLabels[channel.directvChannel];
+    const key = JSON.stringify([sportKey, date, providerKey]);
+    const payload = await pendingSchedules.run(key, async () => {
+      const baseGames = await getBaseGames(sportKey, config, date);
+      const resolvedGames = baseGames.map((game) => {
+        const resolved = resolveGame(game, providerKey);
+        if (sportKey === "nfl" && date === "20261207" && /Cowboys$/i.test(game.away) && /Seahawks$/i.test(game.home)) {
+          const alternateLabels = { "209": "ESPN2 ManningCast", "212": "NFL Network Next Gen Stats" };
+          for (const channel of resolved.directv) {
+            if (alternateLabels[channel.directvChannel]) channel.network = alternateLabels[channel.directvChannel];
+          }
         }
-      }
-      return resolved;
+        return resolved;
+      });
+      const games = await Promise.all(resolvedGames.map((game) => addDirectvGuideData(game, sportKey)));
+      return {
+        status: "ok", sport: sportKey, date, provider: providerKey, count: games.length,
+        leagues: Array.isArray(config?.leagues) ? config.leagues.map((league) => league.label) : undefined,
+        divisions: sportKey === "ncaaf" ? ["FBS", "FCS", "DII", "DIII"] : undefined,
+        rankingSource: sportKey === "ncaaf" ? (games.find((g) => g?.rankingPoll)?.rankingPoll || null) : undefined,
+        rankingWeek: sportKey === "ncaaf" ? (games.find((g) => g?.rankingWeek != null)?.rankingWeek ?? null) : undefined,
+        rankingSeason: sportKey === "ncaaf" ? (games.find((g) => g?.rankingSeason != null)?.rankingSeason ?? null) : undefined,
+        rankingHealthy: sportKey === "ncaaf" ? Boolean(games.find((g) => g?.rankingHealthy === true)) : undefined,
+        rankedTeamCount: sportKey === "ncaaf" ? new Set(games.flatMap((g) => [Number(g?.awayRank) >= 1 && Number(g?.awayRank) <= 25 ? String(g?.awayTeamId || g?.away || "") : null, Number(g?.homeRank) >= 1 && Number(g?.homeRank) <= 25 ? String(g?.homeTeamId || g?.home || "") : null]).filter(Boolean)).size : undefined,
+        games
+      };
     });
-    const games = await Promise.all(resolvedGames.map((game) => addDirectvGuideData(game, sportKey)));
-    return res.json({
-      status: "ok", sport: sportKey, date, provider: providerKey, count: games.length,
-      leagues: Array.isArray(config?.leagues) ? config.leagues.map((league) => league.label) : undefined,
-      divisions: sportKey === "ncaaf" ? ["FBS", "FCS", "DII", "DIII"] : undefined,
-      rankingSource: sportKey === "ncaaf" ? (games.find((g) => g?.rankingPoll)?.rankingPoll || null) : undefined,
-      rankingWeek: sportKey === "ncaaf" ? (games.find((g) => g?.rankingWeek != null)?.rankingWeek ?? null) : undefined,
-      rankingSeason: sportKey === "ncaaf" ? (games.find((g) => g?.rankingSeason != null)?.rankingSeason ?? null) : undefined,
-      rankingHealthy: sportKey === "ncaaf" ? Boolean(games.find((g) => g?.rankingHealthy === true)) : undefined,
-      rankedTeamCount: sportKey === "ncaaf" ? new Set(games.flatMap((g) => [Number(g?.awayRank) >= 1 && Number(g?.awayRank) <= 25 ? String(g?.awayTeamId || g?.away || "") : null, Number(g?.homeRank) >= 1 && Number(g?.homeRank) <= 25 ? String(g?.homeTeamId || g?.home || "") : null]).filter(Boolean)).size : undefined,
-      games
-    });
+    return res.json(payload);
   } catch (error) {
     console.error("Resolve route error:", error);
     return res.status(500).json({ status: "error", message: "Could not resolve games" });
