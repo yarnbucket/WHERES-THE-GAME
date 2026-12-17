@@ -1031,6 +1031,8 @@
 .status.schedule-progress::before{content:"";position:absolute;inset:0 auto 0 0;width:var(--schedule-progress,0%);background:#a16d00;border-right:2px solid #ffd74c;z-index:-1}
 .status.schedule-progress.waking::before{width:28%;background:linear-gradient(90deg,transparent,#a16d00);animation:schedule-wake 1.5s linear infinite}
 .status.schedule-progress strong{color:#ffe27a}
+/* Normal mode keeps a plain loading message only until usable games appear. */
+body:has(#gamesList .whats-section .games) #status.schedule-loading{display:none!important}
 @keyframes schedule-wake{from{left:-28%}to{left:100%}}
 @media(prefers-reduced-motion:reduce){.status.schedule-progress.waking::before{animation:none}}
 .whats-section-head{flex-wrap:wrap}
@@ -1326,6 +1328,7 @@
           <option value="sport">Sport</option>
         </select>
       </label>
+      <label class="profile-toggle-row"><span><strong>Developer Mode</strong><small>Show detailed sports-service loading progress.</small></span><span class="switch"><input id="developerModeSetting" type="checkbox"><span class="slider"></span></span></label>
       <h3>TV Provider</h3>
       <p class="settings-copy">DIRECTV is the default. Choose another provider and Where's the Game will remember it on this device.</p>
       <div class="provider-options" id="providerOptions">
@@ -2377,7 +2380,7 @@ function remainingGameCount(){
   return remainingGames(currentGames).length;
 }
 const soccerTvReference=document.getElementById("soccerTvReference");
-function updateDateMeta(){soccerTvReference.hidden=selectedSport!=="soccer"||scheduleView!=="today"||favoritesOnly;currentTimeEl.textContent=formatCurrentEasternTime();remainingGamesEl.textContent=statusBox.matches(".schedule-progress")&&statusBox.style.display!=="none"?"Checking games…":`Remaining games: ${remainingGameCount()}`;updateProfileGameCounts()}
+function updateDateMeta(){soccerTvReference.hidden=selectedSport!=="soccer"||scheduleView!=="today"||favoritesOnly;currentTimeEl.textContent=formatCurrentEasternTime();remainingGamesEl.textContent=(statusBox.matches(".schedule-progress")||statusBox.matches(".schedule-loading")&&!gamesList.querySelector(".whats-section .games"))&&statusBox.style.display!=="none"?"Checking games…":`Remaining games: ${remainingGameCount()}`;updateProfileGameCounts()}
 function easternDateKey(date=new Date()){return new Intl.DateTimeFormat("en-CA",{timeZone:EASTERN_TZ,year:"numeric",month:"2-digit",day:"2-digit"}).format(date)}
 function getFavorites(){try{const raw=JSON.parse(localStorage.getItem("wtg-live-favorites")||"[]");if(!Array.isArray(raw))return[];const today=easternDateKey();const kept=raw.filter(item=>{const savedDay=item?._wtgFavoriteDay;if(savedDay)return savedDay===today;if(item?.startTime)return easternDateKey(new Date(item.startTime))===today;return false});if(kept.length!==raw.length)saveFavorites(kept);return kept}catch{return[]}}
 function saveFavorites(items){localStorage.setItem("wtg-live-favorites",JSON.stringify(items))}
@@ -3435,6 +3438,16 @@ function sportBadge(key,label,compact=false,game){
 let showEspnPlus=localStorage.getItem("wtg-show-espn-plus")!=="off";
 let whatsOnView=localStorage.getItem("wtg-whats-on-view")==="cards"?"cards":"compact";
 
+let developerMode=localStorage.getItem("wtg-developer-mode")==="on";
+let lastScheduleProgress=null;
+const developerModeSetting=document.getElementById("developerModeSetting");
+developerModeSetting.checked=developerMode;
+developerModeSetting.addEventListener("change",()=>{
+  developerMode=developerModeSetting.checked;
+  localStorage.setItem("wtg-developer-mode",developerMode?"on":"off");
+  if(lastScheduleProgress)showScheduleProgress(lastScheduleProgress.label,lastScheduleProgress.percent);
+});
+
 const layoutSetting=document.getElementById("wtgLayoutSetting");
 const desktopLayoutQuery=window.matchMedia("(min-width:960px) and (pointer:fine)");
 const savedLayout=localStorage.getItem("wtg-layout");
@@ -4052,6 +4065,16 @@ function renderGames(games){
   updateDateMeta();
 }
 function showScheduleProgress(label,percent){
+  lastScheduleProgress={label,percent};
+  if(!developerMode){
+    if(statusBox.className!=="status schedule-loading"||statusBox.style.display!=="block"){
+      statusBox.className="status schedule-loading";
+      statusBox.style.display="block";
+      statusBox.textContent="Loading live sports…";
+    }
+    updateDateMeta();
+    return;
+  }
   statusBox.className=percent==null?"status schedule-progress waking":"status schedule-progress";
   statusBox.style.display="flex";
   statusBox.style.setProperty("--schedule-progress",percent==null?"0%":percent+"%");
@@ -4063,8 +4086,8 @@ function showScheduleProgress(label,percent){
   }
   updateDateMeta();
 }
-function setStatus(text,waking=false){statusBox.textContent=text;statusBox.className=waking?"status waking":"status";statusBox.style.display="block"}
-function hideStatus(){statusBox.style.display="none"}
+function setStatus(text,waking=false){lastScheduleProgress=null;statusBox.textContent=text;statusBox.className=waking?"status waking":"status";statusBox.style.display="block"}
+function hideStatus(){lastScheduleProgress=null;statusBox.style.display="none"}
 function setScheduleView(view){
   scheduleView=view==="week"?"week":"today";
   appRoot?.classList.toggle("week-mode",scheduleView==="week");
