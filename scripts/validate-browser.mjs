@@ -88,7 +88,7 @@ async function checkBrowser(fixture = null) {
 
 // Exercise the published reconciler with actual DOM nodes at phone and desktop widths.
 async function checkScheduleReconciliation() {
-  for (const viewport of [{width:412,height:915},{width:1440,height:900}]) {
+  for (const viewport of [{width:412,height:915},{width:360,height:800},{width:1440,height:900}]) {
     const context = await browser.newContext({ viewport, serviceWorkers: "block" });
     const page = await context.newPage();
     try {
@@ -151,6 +151,55 @@ async function checkScheduleReconciliation() {
       assert.match(result.score,/LIVE.*12.*10/s);
       assert.ok(result.normalHidden&&result.diagnostics,JSON.stringify(result));
       console.log(`WTG STARTUP RECONCILIATION PASS: ${viewport.width}px, stable rows, logos, expanded cards, live score and developer toggle.`);
+
+      // A saved snapshot is diagnostic information, not a permanent spacer.
+      const compactLayout = await page.evaluate(() => {
+        const toggleDeveloper = enabled => {
+          developerModeSetting.checked=enabled;
+          developerModeSetting.dispatchEvent(new Event("change"));
+        };
+        toggleDeveloper(false);
+        hideStatus();
+        currentGames=currentGames.map(game=>({...game,_snapshotUpdatedAt:new Date().toISOString()}));
+        renderWhatsOn(currentGames);
+        const row=gamesList.querySelector(".compact-game");
+        row.open=false;
+        const note=gamesList.querySelector(".schedule-snapshot-note");
+        const visible=()=>note.getBoundingClientRect().height>0;
+        const rowTop=()=>row.getBoundingClientRect().top;
+        const normalHidden=!visible(),normalTop=rowTop();
+        const measurements=Object.fromEntries([".header",".game-search",".sport-tabs",".date-row",".schedule-view-toggle",".whats-schedule-sticky"].map(selector=>{
+          const rect=document.querySelector(selector).getBoundingClientRect();
+          return [selector,Math.round(rect.height)];
+        }));
+        toggleDeveloper(true);
+        const developerVisible=visible()&&/Saved schedule/.test(note.textContent);
+        const developerTop=rowTop();
+        toggleDeveloper(false);
+        const restored=!visible()&&Math.abs(rowTop()-normalTop)<1;
+        const stableRow=gamesList.querySelector(".compact-game")===row;
+        const touchTargets=[".gear",".game-search",".sport-tabs button",".date-row .navbtn",".date-row .date-label",".schedule-view-toggle button"].map(selector=>document.querySelector(selector).getBoundingClientRect().height);
+        // Offline events must expose saved-data warnings even with diagnostics off.
+        const offlineDescriptor=Object.getOwnPropertyDescriptor(navigator,"onLine");
+        Object.defineProperty(navigator,"onLine",{configurable:true,value:false});
+        window.dispatchEvent(new Event("offline"));
+        const offlineVisible=visible()&&note.innerText.includes("Offline");
+        if(offlineDescriptor)Object.defineProperty(navigator,"onLine",offlineDescriptor);
+        else delete navigator.onLine;
+        window.dispatchEvent(new Event("online"));
+        const onlineHidden=!visible();
+        return {normalHidden,developerVisible,developerTop,normalTop,restored,stableRow,offlineVisible,onlineHidden,measurements,touchTargets};
+      });
+      console.log(`WTG COMPACT INTERFACE MEASUREMENTS: ${viewport.width}px ${JSON.stringify(compactLayout)}`);
+      assert.ok(compactLayout.normalHidden,"Saved schedule must occupy no space while Developer Mode is off");
+      assert.ok(compactLayout.developerVisible&&compactLayout.developerTop>compactLayout.normalTop&&compactLayout.restored&&compactLayout.stableRow,"Developer toggle must show/hide the timestamp without replacing a game row");
+      assert.ok(compactLayout.offlineVisible&&compactLayout.onlineHidden,"Offline warning must remain visible with Developer Mode off");
+      if(viewport.width<=700){
+        assert.ok(compactLayout.normalTop<=350,`First game should start within 350 CSS pixels, got ${compactLayout.normalTop}`);
+        assert.ok(compactLayout.touchTargets.every(height=>height>=40),`Controls must retain 40px touch targets: ${compactLayout.touchTargets}`);
+      }
+      console.log(`WTG COMPACT INTERFACE PASS: ${viewport.width}px, saved schedule visibility and stable game rows.`);
+
     } finally {
       await context.close();
     }
