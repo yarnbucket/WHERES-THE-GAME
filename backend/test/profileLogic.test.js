@@ -240,7 +240,7 @@ test("open What's On expires scheduled games, restores live games and removes fi
     selectedDate:new Date(start),getVisibleSportIds:()=>["nfl"],SPORT_CATALOG:[{id:"nfl",live:true}],
     toApiDate:()=>"20261205",getActiveProfile:()=>({}),filterGamesForViewingMode:games=>games,
     fetchSportGamesForWhatsOn:async()=>{fetches++;return {sportKey:"nfl",games:[{...game,status}]};},
-    selectedViewingMode:"standard",scheduleTitle:{},hideStatus(){},gamesList:{querySelector:()=>null},
+    selectedViewingMode:"standard",scheduleTitle:{},hideStatus(){},recordDailySportCount(){},gamesList:{querySelector:()=>null},
     renderWhatsOn(games){displayed=Array.from(context.remainingGames(games),game=>game.id);}
   };
   vm.createContext(context);
@@ -362,7 +362,7 @@ test("What's On retries only failed feeds and keeps the available games visible"
     getVisibleSportIds:()=>["nfl","nhl"],SPORT_CATALOG:[{id:"nfl",live:true},{id:"nhl",live:true}],
     toApiDate:()=>"20261207",filterGamesForViewingMode:games=>games,
     document:{hidden:false,createElement:()=>({setAttribute(){}})},navigator:{onLine:true},
-    gamesList:{appendChild(){},querySelector:()=>null},hideStatus(){},setTimeout:callback=>callback(),
+    gamesList:{appendChild(){},querySelector:()=>null},hideStatus(){},recordDailySportCount(){},setTimeout:callback=>callback(),
     renderWhatsOn:games=>frames.push(Array.from(games,game=>game.id)),
     fetchSportGamesForWhatsOn:async sportKey=>{
       calls.push(sportKey);
