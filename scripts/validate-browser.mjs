@@ -118,7 +118,7 @@ async function checkScheduleReconciliation() {
           startTime:start,status:"Scheduled",network:"ESPN",broadcast:"ESPN",
           awayLogo:"https://a.espncdn.com/i/teamlogos/nba/500/ny.png",
           homeLogo:"https://a.espncdn.com/i/teamlogos/nba/500/bos.png"});
-        const initial=[game("phase2-a","New York Knicks","Boston Celtics"),game("phase2-b","Chicago Bulls","Miami Heat")];
+        const initial=[{...game("phase2-a","New York Knicks","Boston Celtics"),awayNickname:"Knicks",homeNickname:"Celtics"},game("phase2-b","Chicago Bulls","Miami Heat")];
         gamesList.innerHTML="";
         currentGames=initial;
         renderWhatsOn(currentGames);
@@ -177,6 +177,45 @@ async function checkScheduleReconciliation() {
       assert.ok(result.normalHidden&&result.diagnostics,JSON.stringify(result));
       console.log(`WTG LIVE SCORE LAYOUT PASS: ${viewport.width}px, first/second half, three-digit score, fixed row and card-header geometry.`);
       console.log(`WTG STARTUP RECONCILIATION PASS: ${viewport.width}px, stable rows, logos, expanded cards, live score and developer toggle.`);
+
+      // History must stay in the expanded card, not change the compact schedule.
+      const historyLayout=await page.evaluate(()=>{
+        const row=gamesList.querySelector(".compact-game[open]");
+        const history=row?.querySelector(".matchup-history");
+        if(!history)return {present:false};
+        const actions=history.parentElement;
+        const card=row.querySelector(".game-card");
+        const rect=history.getBoundingClientRect(), parent=actions.getBoundingClientRect();
+        const favorites=[...actions.querySelectorAll(".love-team-button")];
+        const contains=rect.right<=parent.right+1&&rect.left>=parent.left-1;
+        const sameLine=favorites.every(el=>Math.abs(el.getBoundingClientRect().top-rect.top)<1);
+        const rightAligned=parent.right-rect.right<=10;
+        developerModeSetting.checked=false;
+        developerModeSetting.dispatchEvent(new Event("change"));
+        const visibleWithDeveloperOff=history.getBoundingClientRect().height>=36;
+        row.open=false;
+        const hiddenWhenCollapsed=row.getBoundingClientRect().height<row.querySelector("summary").getBoundingClientRect().height+3;
+        row.open=true;
+        return {present:true,contains,sameLine,rightAligned,visibleWithDeveloperOff,hiddenWhenCollapsed,
+          target:history.target,rel:history.rel,query:new URL(history.href).searchParams.get("q"),
+          inCard:card.contains(history),favorites:favorites.length};
+      });
+      assert.ok(historyLayout.present&&historyLayout.contains&&historyLayout.sameLine&&historyLayout.rightAligned&&historyLayout.inCard&&historyLayout.visibleWithDeveloperOff&&historyLayout.hiddenWhenCollapsed,JSON.stringify(historyLayout));
+      assert.equal(historyLayout.favorites,2);
+      assert.equal(historyLayout.query,"New York Knicks vs Boston Celtics NBA head-to-head win loss history");
+      assert.equal(historyLayout.target,"_blank");
+      assert.match(historyLayout.rel,/noopener/);
+      assert.match(historyLayout.rel,/noreferrer/);
+      // Intercept only the external destination; exercise real link navigation and preserve the schedule.
+      await context.route("https://www.google.com/search?**",route=>route.fulfill({status:200,contentType:"text/html",body:"History search test"}));
+      const originalUrl=page.url();
+      const [popup]=await Promise.all([page.waitForEvent("popup"),page.locator(".compact-game[open] .matchup-history").click()]);
+      await popup.waitForLoadState("domcontentloaded");
+      assert.equal(new URL(popup.url()).searchParams.get("q"),historyLayout.query);
+      assert.equal(page.url(),originalUrl);
+      assert.equal(await page.locator(".compact-game[open]").count(),1);
+      await popup.close();
+      console.log(`WTG MATCHUP HISTORY PASS: ${viewport.width}px, right-aligned action, preserved card and separate search.`);
 
       // A saved snapshot is diagnostic information, not a permanent spacer.
       const compactLayout = await page.evaluate(() => {

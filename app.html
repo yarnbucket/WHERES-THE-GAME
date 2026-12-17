@@ -1126,6 +1126,8 @@ body:has(#gamesList .whats-section .games) #status.schedule-loading{display:none
 .compact-game.compact-love{border-color:var(--compact-love-secondary);background:color-mix(in srgb,var(--compact-love-primary) 30%,#071624);box-shadow:inset 3px 0 var(--compact-love-secondary)}
 .card-love-teams{display:flex;flex-wrap:wrap;gap:6px;padding:6px 8px}
 .love-team-button{min-height:36px;padding:4px 9px;border:1px solid #496b87;border-radius:999px;background:#0b2133;color:#fff;font:inherit;font-size:12px;font-weight:750;cursor:pointer}
+.matchup-history{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:36px;box-sizing:border-box;margin-inline-start:auto;padding:4px 9px;border:1px solid #e2b64b;border-radius:999px;background:#cba13c;color:#071927;font:inherit;font-size:12px;font-weight:850;text-decoration:none;white-space:nowrap}
+.matchup-history:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .love-team-button[aria-pressed="true"]{border-color:#ff92a9;color:#ffb7c7}
 .app .date-row{grid-template-columns:46px minmax(0,1fr) 46px}
 .date-row .date-label{min-height:44px;background:transparent;border:0;color:inherit;cursor:pointer}
@@ -4316,6 +4318,31 @@ function renderLoveTeamButtons(game){
     return `<button type="button" class="love-team-button" data-love-side="${side}" aria-label="LOVE ${escapeHtml(name)}" aria-pressed="${active}"><span aria-hidden="true">${active?"♥":"♡"}</span> ${escapeHtml(shortTeamName(game,side))}</button>`;
   }).join("");
 }
+// Use existing event metadata; the external search runs only on a user click.
+function matchupHistoryUrl(game){
+  const key=game._sportKey;
+  const label=key==="ncaab"?"NCAA Men's Basketball":sportLabels[key]||cleanTeamName(game.sport)||"Sports";
+  const context=[label];
+  for(const value of [game.league,game.series]){
+    const name=cleanTeamName(value);
+    if(name&&!context.some(part=>part.toLowerCase()===name.toLowerCase()||part.split(/\s*\/\s*/).some(piece=>piece.toLowerCase()===name.toLowerCase())))context.push(name);
+  }
+  const division=collegeBadgeDivision(key,game);
+  if(division&&!/\b(?:men|women|mens|womens)\b/i.test(context.join(" "))){
+    context.push(division==="W"?"Women's":"Men's");
+  }
+  const away=cleanTeamName(game.away),home=cleanTeamName(game.home);
+  const valid=name=>name&&!/^(?:away|home|tbd|tba|unknown|to be determined)$/i.test(name);
+  const event=cleanTeamName(game.name||game.title);
+  const pair=valid(away)&&valid(home)&&away.toLowerCase()!==home.toLowerCase()&&
+    !context.some(part=>part.toLowerCase()===away.toLowerCase()||part.toLowerCase()===home.toLowerCase());
+  const subject=pair?`${away} vs ${home}`:event||[away,home].filter(valid).join(" ");
+  const query=[subject,...context,pair?"head-to-head win loss history":"past results history"].filter(Boolean).join(" ");
+  return `https://www.google.com/search?q=${encodeURIComponent(query)}`;
+}
+function renderHistoryLink(game){
+  return `<a class="matchup-history" href="${escapeHtml(matchupHistoryUrl(game))}" target="_blank" rel="noopener noreferrer" aria-label="History (opens Google in a new tab)"><span aria-hidden="true">↶</span> HISTORY <span aria-hidden="true">↗</span></a>`;
+}
 function renderGame(game,conflictKeys,hideEspnPlus=false){
   const d=getViewingSourceDisplay(game,conflictKeys,hideEspnPlus),favorite=isFavorite(game),gameKey=encodeURIComponent(gameIdentityKey(game));
   const affinity=profileAffinity(game),notificationPrefs=getActiveProfile().notifications||{};
@@ -4366,7 +4393,7 @@ function renderGame(game,conflictKeys,hideEspnPlus=false){
       <div class="directv-channel" data-long-source="${String(d.channel||'').length>12 || /[A-Za-z].*[A-Za-z].*[A-Za-z]/.test(String(d.channel||'')) ? 'true' : 'false'}">${d.channel}</div>
       <div class="directv-note">${d.note}</div>
     </div>
-    ${hasTeams?`<div class="card-love-teams">${renderLoveTeamButtons(game)}</div>`:""}
+    <div class="card-love-teams">${hasTeams?renderLoveTeamButtons(game):""}${renderHistoryLink(game)}</div>
     <div class="game-card-footer">
       <span class="game-sport">${sportLine}</span>
       ${venue?`<div class="game-venue"><span class="venue-glyph">◉</span>${escapeHtml(venue)}</div>`:""}
