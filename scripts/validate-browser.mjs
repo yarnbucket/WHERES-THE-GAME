@@ -129,11 +129,33 @@ async function checkScheduleReconciliation() {
         const logo=first.querySelector("img.team-logo");
         first.open=true;
         logo.style.visibility="visible";
-        const next=[{...initial[0],status:"In Progress",awayScore:12,homeScore:10},initial[1]];
+        const geometry=row=>Object.fromEntries(["summary",".compact-time",".compact-matchup",".compact-channel",".card-top",".game-time",".game-network",".favorite"].map(selector=>{
+          const box=row.querySelector(selector).getBoundingClientRect();
+          return [selector,{x:box.x,width:box.width,height:box.height}];
+        }));
+        const beforeGeometry=geometry(first);
+        const next=[{...initial[0],status:"First Half",awayScore:12,homeScore:10},initial[1]];
         currentGames=next;
         renderWhatsOn(currentGames);
         const after=[...gamesList.querySelectorAll(".compact-game")];
         const updated=after.find(row=>row.dataset.compactGame.includes("phase2-a"));
+        const afterGeometry=geometry(updated);
+        const scoreText=updated.querySelector(".compact-time").textContent;
+        const cardTopChildCount=updated.querySelector(".card-top").children.length;
+        const marker=updated.querySelector(".game-time .game-live-badge");
+        // Stress the widest ordinary basketball score without increasing the row size.
+        currentGames=[{...next[0],status:"Second Half",awayScore:128,homeScore:117},next[1]];
+        renderWhatsOn(currentGames);
+        const scoreRow=gamesList.querySelector('[data-compact-game="'+updated.dataset.compactGame+'"]');
+        const scoreGeometry=geometry(scoreRow);
+        const scoreEl=scoreRow.querySelector(".compact-live-score");
+        const scoreFits=scoreEl.scrollWidth<=scoreEl.clientWidth+1;
+        // The LIVE text lives inside the time slot; nothing is inserted into the header grid.
+        const sameGeometry=(from,to)=>Object.entries(from).every(([key,value])=>
+          ["x","width",...(key==="summary"||key===".card-top"||key===".game-time"?["height"]:[])].every(field=>Math.abs(value[field]-to[key][field])<1));
+        const stableLayout=sameGeometry(beforeGeometry,afterGeometry)&&sameGeometry(beforeGeometry,scoreGeometry);
+        const scoreRowStable=scoreRow===updated&&scoreRow.querySelector("img.team-logo")===logo;
+        const scoreMarkerFit=marker&&marker.closest(".game-time")&&cardTopChildCount===3;
         developerModeSetting.checked=false;
         developerModeSetting.dispatchEvent(new Event("change"));
         showScheduleProgress("Checking core sports…",50);
@@ -144,12 +166,16 @@ async function checkScheduleReconciliation() {
         hideStatus();
         return {rowCount:after.length,stableRow:updated===first,stableOther:after.includes(other),
           stableLogo:updated.querySelector("img.team-logo")===logo,open:updated.open,
-          score:updated.querySelector(".compact-time").textContent,normalHidden,diagnostics};
+          score:scoreText,largeScore:scoreEl.textContent,scoreFits,stableLayout,scoreMarkerFit,scoreRowStable,
+          beforeGeometry,afterGeometry,scoreGeometry,normalHidden,diagnostics};
       });
       assert.equal(result.rowCount,2);
       assert.ok(result.stableRow&&result.stableOther&&result.stableLogo&&result.open,JSON.stringify(result));
       assert.match(result.score,/LIVE.*12.*10/s);
+      assert.equal(result.largeScore,"128–117");
+      assert.ok(result.scoreFits&&result.stableLayout&&result.scoreMarkerFit&&result.scoreRowStable,JSON.stringify(result));
       assert.ok(result.normalHidden&&result.diagnostics,JSON.stringify(result));
+      console.log(`WTG LIVE SCORE LAYOUT PASS: ${viewport.width}px, first/second half, three-digit score, fixed row and card-header geometry.`);
       console.log(`WTG STARTUP RECONCILIATION PASS: ${viewport.width}px, stable rows, logos, expanded cards, live score and developer toggle.`);
 
       // A saved snapshot is diagnostic information, not a permanent spacer.
