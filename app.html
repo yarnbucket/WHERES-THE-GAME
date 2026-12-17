@@ -1222,9 +1222,9 @@ body:has(#gamesList .whats-section .games) #status.schedule-loading{display:none
   <div class="game-search-wrap" role="search">
     <span class="game-search-icon" aria-hidden="true">⌕</span>
     <input id="gameSearchInput" class="game-search" type="search"
-      placeholder="Search upcoming games…"
+      placeholder="Search sports, leagues or teams…"
       autocomplete="off" autocapitalize="words" spellcheck="false"
-      aria-label="Search upcoming games by team, city or event">
+      aria-label="Search daily sports or leagues and upcoming team games">
     <button id="gameSearchClear" class="game-search-clear" type="button"
       aria-label="Clear game search">×</button>
   </div>
@@ -2150,6 +2150,23 @@ smartSeasonSetting.addEventListener("change",()=>{
 
 // Live daily totals are kept independently of the remaining-games display.
 const dailySportTotals=new Map();
+// Short-lived raw daily feeds for Smart Search, separate from filtered display cards.
+const dailySearchFeeds=new Map();
+function rememberDailySearchFeed(date,sport,games){
+  let feeds=dailySearchFeeds.get(date);
+  if(!feeds)feeds=new Map();
+  dailySearchFeeds.delete(date);
+  dailySearchFeeds.set(date,feeds);
+  feeds.set(sport,{games,fetchedAt:Date.now()});
+  while(dailySearchFeeds.size>3)dailySearchFeeds.delete(dailySearchFeeds.keys().next().value);
+}
+function getDailySearchFeed(date,sport){
+  return dailySearchFeeds.get(date)?.get(sport);
+}
+function markDailySearchFeedUnavailable(date,sport){
+  const feed=getDailySearchFeed(date,sport);
+  if(feed)feed.fetchedAt=null;
+}
 let dailyTotalsDate=null;
 function ensureDailyTotalsDate(){
   const date=toApiDate(selectedDate);
@@ -2184,7 +2201,8 @@ function updateSportTabCounts(){
 function recordDailySportCount(date,result){
   if(date!==ensureDailyTotalsDate())return;
   const {sportKey,games,error}=result;
-  if(error||!Array.isArray(games)){dailySportTotals.delete(sportKey);updateSportTabCounts();return}
+  if(error||!Array.isArray(games)){dailySportTotals.delete(sportKey);markDailySearchFeedUnavailable(date,sportKey);updateSportTabCounts();return}
+  rememberDailySearchFeed(date,sportKey,games);
   const events=new Set();
   for(const game of games){
     const start=Date.parse(game.startTime||"");
@@ -4427,6 +4445,7 @@ async function loadGames(){
 function loadFavorites(){whatsOnLoadGeneration++;favoritesOnly=true;updateDateMeta();const allFavs=getFavorites();const modeFavs=filterGamesForViewingMode(allFavs);currentGames=modeFavs;const favs=modeFavs;dateLabel.textContent="Favorites";const modePrefix=selectedViewingMode==="standard"?"":`${VIEWING_MODES[selectedViewingMode].label} • `;scheduleTitle.textContent=`${modePrefix}Favorite Games (${favs.length})`;if(!favs.length){gamesList.innerHTML="";setStatus(allFavs.length?`No favorite games match ${VIEWING_MODES[selectedViewingMode].label} mode.`:"No favorite games yet. Tap ☆ on a game to save it.");return}hideStatus();renderGames(favs)}
 
 const globalSearchResults=document.getElementById("globalSearchResults");
+const globalSearchTitle=document.getElementById("globalSearchTitle");
 const globalSearchStatus=document.getElementById("globalSearchStatus");
 const globalSearchMatches=document.getElementById("globalSearchMatches");
 let globalSearchGeneration=0;
@@ -4435,6 +4454,7 @@ let globalSearchPending=false;
 let globalSearchTeams=null;
 let globalSearchTimer;
 let globalSearchController;
+let globalSearchRenderedMarkup=null;
 const searchGameDialog=document.getElementById("searchGameDialog");
 const searchGameCard=document.getElementById("searchGameCard");
 const searchGameDate=document.getElementById("searchGameDate");
@@ -4496,56 +4516,171 @@ searchGameCard.addEventListener("click",async event=>{
   if(add&&await hydrateLoveTeamPalettes()&&openedSearchGame===game)drawSearchGame();
 });
 
+// Smart Search: exact sport and league aliases; everything else remains a team/event search.
+function normalizeSportSearchAlias(value){
+  const normalized=normalizeGameSearchText(String(value||"").replace(/['’]/g,""));
+  return /^[a-z](?: [a-z])+$/.test(normalized)?normalized.replaceAll(" ",""):normalized;
+}
+function buildSmartSearchAliases(){
+  const aliases=new Map();
+  const add=(label,sports,terms=[label])=>{
+    const scope={label,sports:[...new Set(sports)]};
+    for(const term of terms)aliases.set(normalizeSportSearchAlias(term),scope);
+  };
+  for(const sport of SPORT_CATALOG)add(sport.tab,[sport.id],[sport.id,sport.tab,sport.label]);
+  const group=name=>SPORT_CATALOG.filter(sport=>sport.group===name).map(sport=>sport.id);
+  add("Basketball",group("Basketball"),["basketball","all basketball","hoops"]);
+  add("Football",group("Football"),["football","american football","all football"]);
+  add("Baseball",group("Baseball"),["baseball","all baseball"]);
+  add("Hockey",group("Hockey"),["hockey","ice hockey","all hockey"]);
+  add("Soccer",group("Soccer"),["soccer","all soccer"]);
+  add("Volleyball",["volleyball","collegevolleyball"],["volleyball","all volleyball"]);
+  add("Racing",["racing","horseracing"],["racing","all racing"]);
+  add("Racing",["racing"],["motorsports","motor racing"]);
+  add("College Basketball",["ncaab","ncaaw"],["college basketball","ncaa basketball"]);
+  add("NCAAB",["ncaab"],["ncaab","ncaam","mens college basketball","mens ncaa basketball","ncaa mens basketball","college mens basketball","ncaa m basketball"]);
+  add("NCAAW",["ncaaw"],["ncaaw","womens college basketball","womens ncaa basketball","ncaa womens basketball","college womens basketball","ncaa w basketball"]);
+  add("NBA",["nba"],["nba","national basketball association","mens pro basketball"]);
+  add("WNBA",["wnba"],["wnba","womens national basketball association","womens pro basketball"]);
+  add("NCAA Football",["ncaaf"],["ncaaf","college football","ncaa football"]);
+  add("NFL",["nfl"],["nfl","national football league","pro football"]);
+  add("MLB",["mlb"],["mlb","major league baseball"]);
+  add("NHL",["nhl"],["nhl","national hockey league","pro hockey"]);
+  add("MMA/UFC",["mma"],["mma","ufc","mma ufc","mixed martial arts"]);
+  return aliases;
+}
+const smartSearchAliases=buildSmartSearchAliases();
+function classifyGlobalSearch(value){
+  return smartSearchAliases.get(normalizeSportSearchAlias(value))||null;
+}
+function dailySearchLiveSports(scope){
+  return scope.sports.filter(id=>SPORT_CATALOG.some(sport=>sport.id===id&&sport.live));
+}
+function dailySearchMissingSports(date,sports,now=Date.now()){
+  return sports.filter(sport=>{
+    const entry=getDailySearchFeed(date,sport);
+    return !entry||entry.fetchedAt===null||now-entry.fetchedAt>=60_000;
+  });
+}
+function collectDailySearchGames(date,sports){
+  const results=new Map();
+  const dayFeeds=globalSearchSnapshot?.days?.[date]||{};
+  const add=(sport,game)=>{
+    if(!game)return;
+    const entry=game._sportKey===sport?game:{...game,_sportKey:sport};
+    const key=game.id!=null?sport+"|"+String(game.id):gameIdentityKey(entry);
+    const start=Date.parse(entry.startTime||"");
+    if(!Number.isFinite(start)||toApiDate(new Date(start))!==date||/\b(cancel(?:l)?ed|postponed|abandoned)\b/i.test(statusText(entry))){
+      results.delete(key);
+      return;
+    }
+    results.set(key,entry);
+  };
+  for(const sport of sports){
+    const live=getDailySearchFeed(date,sport);
+    // A successful live response, including an empty one, supersedes the older snapshot.
+    if(live){for(const game of live.games)add(sport,game);continue}
+    if(Array.isArray(dayFeeds[sport]))for(const game of dayFeeds[sport])add(sport,game);
+    for(const game of currentGames)if(game._sportKey===sport&&Number.isFinite(Date.parse(game.startTime))&&toApiDate(new Date(game.startTime))===date)add(sport,game);
+  }
+  return [...results.values()].sort((a,b)=>Date.parse(a.startTime)-Date.parse(b.startTime));
+}
+async function loadDailySearchFeeds(date,sports,generation){
+  const missing=dailySearchMissingSports(date,sports);
+  let next=0;
+  async function worker(){
+    while(generation===globalSearchGeneration&&next<missing.length){
+      const sport=missing[next++];
+      // The normal startup scan may have obtained the feed in the meantime.
+      if(!dailySearchMissingSports(date,[sport]).length)continue;
+      let result;
+      try{result=await fetchSportGamesForWhatsOn(sport,date)}catch{result=null}
+      if(generation!==globalSearchGeneration)return;
+      if(result&&!result.error&&Array.isArray(result.games))rememberDailySearchFeed(date,sport,result.games);
+      else markDailySearchFeedUnavailable(date,sport);
+    }
+  }
+  await Promise.all(Array.from({length:Math.min(4,missing.length)},worker));
+}
+function searchDateAfter(day,offset){
+  return toApiDate(new Date(Date.UTC(Number(day.slice(0,4)),Number(day.slice(4,6))-1,Number(day.slice(6,8))+offset,12)));
+}
+
 function renderGlobalSearch(){
   const query=normalizeGameSearchText(gameSearchInput.value);
   if(query.length<2)return;
-  const now=getCurrentServerTime()||new Date();
-  const today=toApiDate(now);
+  const scope=classifyGlobalSearch(gameSearchInput.value);
   const liveSports=SPORT_CATALOG.filter(sport=>sport.live);
-  const days=Object.entries(globalSearchSnapshot?.days||{}).filter(([day])=>day>=today);
-  const upcoming=new Map();
-  for(const [,feeds] of days){
-    for(const sport of liveSports){
-      for(const game of Array.isArray(feeds[sport.id])?feeds[sport.id]:[]){
-        const entry={...game,_sportKey:sport.id};
-        if(Date.parse(entry.startTime)>=now.getTime())upcoming.set(gameIdentityKey(entry),entry);
+  let matches,conflicts;
+  if(scope){
+    const day=toApiDate(selectedDate),sports=dailySearchLiveSports(scope);
+    const dateTitle=scope.label+" · "+formatDate(selectedDate,false);
+    if(globalSearchTitle.textContent!==dateTitle)globalSearchTitle.textContent=dateTitle;
+    const games=collectDailySearchGames(day,liveSports.map(sport=>sport.id)).filter(profileAllowsGame);
+    const ids=new Set(sports);
+    matches=games.filter(game=>ids.has(game._sportKey));
+    conflicts=directvNationalConflictKeys(games);
+    const count=matches.length;
+    const countText=count+" "+(count===1?"game":"games");
+    const missing=dailySearchMissingSports(day,sports).length;
+    const unsupported=scope.sports.length-sports.length;
+    globalSearchStatus.textContent=!sports.length?"No live schedule feed is connected for this sport."
+      :globalSearchPending?"Checking daily schedules… · "+countText+" found"
+      :countText+(missing?" · "+missing+" feed"+(missing===1?"":"s")+" unavailable":"")+(unsupported?" · Some leagues have no connected feed":"");
+  }else{
+    if(globalSearchTitle.textContent!=="Upcoming games")globalSearchTitle.textContent="Upcoming games";
+    const now=getCurrentServerTime()||new Date();
+    const today=toApiDate(now),lastDay=searchDateAfter(today,13);
+    const inRange=start=>Number.isFinite(start.getTime())&&toApiDate(start)>=today&&toApiDate(start)<=lastDay;
+    const days=Object.entries(globalSearchSnapshot?.days||{}).filter(([day])=>day>=today&&day<=lastDay);
+    const upcoming=new Map();
+    const eligible=game=>!isCompletedGame(game)&&!/\b(cancel(?:l)?ed|postponed|abandoned)\b/i.test(statusText(game));
+    for(const [,feeds] of days){
+      for(const sport of liveSports){
+        for(const game of Array.isArray(feeds[sport.id])?feeds[sport.id]:[]){
+          const entry={...game,_sportKey:sport.id},start=new Date(entry.startTime);
+          if(inRange(start)&&start.getTime()>=now.getTime()&&eligible(entry))upcoming.set(gameIdentityKey(entry),entry);
+        }
       }
     }
+    const teamMatches=new Set();
+    for(const game of globalSearchTeams?.games||[]){
+      const key=gameIdentityKey(game),start=new Date(game.startTime);
+      if(!inRange(start)||start.getTime()<now.getTime()||!eligible(game))continue;
+      teamMatches.add(key);
+      if(!upcoming.has(key))upcoming.set(key,game);
+    }
+    for(const game of currentGames){
+      const start=new Date(game.startTime);
+      if(!inRange(start))continue;
+      const key=gameIdentityKey(game);
+      if(!eligible(game)||(start.getTime()<now.getTime()&&!isLiveGame(game)))upcoming.delete(key);
+      else upcoming.set(key,game);
+    }
+    const games=[...upcoming.values()].filter(profileAllowsGame);
+    conflicts=directvNationalConflictKeys(games);
+    matches=games.filter(game=>teamMatches.has(gameIdentityKey(game))||gameMatchesSearch(game,query))
+      .sort((a,b)=>Date.parse(a.startTime)-Date.parse(b.startTime));
+    const count=matches.length;
+    const matchesText=count ? count+" "+(count===1?"match":"matches") : "No upcoming matches";
+    globalSearchStatus.textContent=globalSearchPending
+      ? "Checking upcoming schedules…"
+      : `${matchesText(count)}${globalSearchTeams && !globalSearchTeams.partial ? " · Team schedules up to 14 days" : " · Some team schedules are unavailable"}`;
   }
-  const teamMatches=new Set();
-  for(const game of globalSearchTeams?.games||[]){
-    const key=gameIdentityKey(game);
-    teamMatches.add(key);
-    if(!upcoming.has(key)&&Date.parse(game.startTime)>=now.getTime())upcoming.set(key,game);
-  }
-  for(const game of currentGames){
-    const start=new Date(game.startTime);
-    if(!Number.isFinite(start.getTime())||toApiDate(start)<today)continue;
-    const key=gameIdentityKey(game);
-    if(isCompletedGame(game))upcoming.delete(key);
-    else upcoming.set(key,game);
-  }
-  const games=[...upcoming.values()].filter(profileAllowsGame);
-  const conflicts=directvNationalConflictKeys(games);
-  const matches=games.filter(game=>teamMatches.has(gameIdentityKey(game))||gameMatchesSearch(game,query))
-    .sort((a,b)=>Date.parse(a.startTime)-Date.parse(b.startTime));
-  const matchesText=count=>count ? count+" "+(count===1?"match":"matches") : "No upcoming matches";
-  const count=matches.length;
-  globalSearchStatus.textContent=globalSearchPending
-    ? "Checking upcoming schedules…"
-    : `${matchesText(count)}${globalSearchTeams && !globalSearchTeams.partial ? " · Team schedules up to 14 days" : " · Some team schedules are unavailable"}`;
   searchResultGames=new Map(matches.map(game=>[encodeURIComponent(gameIdentityKey(game)),game]));
   searchResultConflicts=conflicts;
-  globalSearchMatches.innerHTML=[...searchResultGames].map(([key,game])=>{
+  const markup=[...searchResultGames].map(([key,game])=>{
     const date=new Date(game.startTime);
     const hasTeams=game._sportKey!=="golf"&&game.away&&game.home;
     const title=hasTeams?`${shortTeamName(game,"away")} @ ${shortTeamName(game,"home")}`:game.name||game.title||"Event";
     const sport=sportLabels[game._sportKey]||game.sport||"Sports";
     const source=getViewingSourceDisplay(game,conflicts);
+    const gameState=scope?(isCompletedGame(game)?" · Final":isLiveGame(game)?" · Live":""):"";
     return `<button type="button" class="global-search-result" data-search-game="${escapeHtml(key)}" aria-haspopup="dialog">
-      <strong>${escapeHtml(title)}</strong><small>${escapeHtml(formatDate(date,false))} · ${escapeHtml(formatTime(game.startTime))} · ${escapeHtml(sport)}</small>
+      <strong>${escapeHtml(title)}</strong><small>${escapeHtml(formatDate(date,false))} · ${escapeHtml(formatTime(game.startTime))} · ${escapeHtml(sport+gameState)}</small>
       <span class="search-channel">${escapeHtml(source.channel||"TBD")}</span></button>`;
   }).join("");
+  if(globalSearchRenderedMarkup!==markup){globalSearchMatches.innerHTML=markup;globalSearchRenderedMarkup=markup}
 }
 
 async function updateGlobalSearch(){
@@ -4559,8 +4694,28 @@ async function updateGlobalSearch(){
   appRoot.classList.toggle("global-search-active",hasText);
   if(!hasText)return;
   if(normalizeGameSearchText(gameSearchInput.value).length<2){
-    globalSearchMatches.replaceChildren();
+    globalSearchMatches.replaceChildren();globalSearchRenderedMarkup=null;
+    globalSearchTitle.textContent="Search games";
     globalSearchStatus.textContent="Enter at least two letters to search across sports.";
+    return;
+  }
+  const scope=classifyGlobalSearch(gameSearchInput.value);
+  if(scope){
+    const date=toApiDate(selectedDate),sports=dailySearchLiveSports(scope);
+    globalSearchPending=dailySearchMissingSports(date,sports).length>0;
+    renderGlobalSearch();
+    if(!globalSearchPending)return;
+    globalSearchTimer=setTimeout(async()=>{
+      const snapshotPromise=loadScheduleSnapshot().then(snapshot=>{
+        if(generation!==globalSearchGeneration)return;
+        if(snapshot)globalSearchSnapshot=snapshot;
+        renderGlobalSearch();
+      });
+      await Promise.allSettled([snapshotPromise,loadDailySearchFeeds(date,sports,generation)]);
+      if(generation!==globalSearchGeneration)return;
+      globalSearchPending=false;
+      renderGlobalSearch();
+    },400);
     return;
   }
   globalSearchPending=true;
