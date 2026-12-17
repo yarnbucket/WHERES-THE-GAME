@@ -1187,6 +1187,9 @@ body:has(#gamesList .whats-section .games) #status.schedule-loading{display:none
   .whats-section-head.whats-schedule-sticky{margin-block:4px;padding-block:3px}
 }
 /* Snapshot age is a diagnostic, except when the device is offline. */
+.header .date-meta[hidden]{display:none!important}
+.sport-tabs .sport-tab-count{display:inline-block;margin-inline-start:.2em;color:#ffd174;font-variant-numeric:tabular-nums;white-space:nowrap;min-width:3ch;text-align:center;font-size:.92em}
+@media(max-width:700px){.app > .header{min-height:54px!important}}
 .schedule-snapshot-note{display:none}
 :root:has(#developerModeSetting:checked) .schedule-snapshot-note,
 :root[data-wtg-offline] .schedule-snapshot-note{display:block}
@@ -1208,7 +1211,7 @@ body:has(#gamesList .whats-section .games) #status.schedule-loading{display:none
       </div>
     </div>
     <button class="gear" title="Settings" aria-label="Settings">⚙</button>
-    <div class="date-meta" id="dateMeta"><strong id="currentTime">--:-- ET</strong> <span aria-hidden="true">•</span> <span id="remainingGames">Remaining games: --</span></div>
+    <div class="date-meta" id="dateMeta" hidden><strong id="currentTime">--:-- ET</strong> <span aria-hidden="true">•</span> <span id="remainingGames">Remaining games: --</span></div>
   </header>
 
 
@@ -2060,10 +2063,60 @@ function applyProfilePreferences(profile){
   saveVisibleSportIds(p.visibleSports);
 }
 
+// Live daily totals are kept independently of the remaining-games display.
+const dailySportTotals=new Map();
+let dailyTotalsDate=null;
+function ensureDailyTotalsDate(){
+  const date=toApiDate(selectedDate);
+  if(date!==dailyTotalsDate){dailySportTotals.clear();dailyTotalsDate=date}
+  return date;
+}
+function dailySportCountLabel(sport,syncDate=true){
+  if(syncDate)ensureDailyTotalsDate();
+  if(sport!=="whats-on")return dailySportTotals.has(sport)?String(dailySportTotals.get(sport)):"–";
+  const visible=new Set(getVisibleSportIds());
+  const enabled=SPORT_CATALOG.filter(item=>item.live&&visible.has(item.id));
+  const known=enabled.filter(item=>dailySportTotals.has(item.id));
+  if(!known.length)return "–";
+  const total=known.reduce((sum,item)=>sum+dailySportTotals.get(item.id),0);
+  return String(total)+(known.length<enabled.length?"+":"");
+}
+function updateSportTabCounts(){
+  ensureDailyTotalsDate();
+  for(const button of sportTabs.querySelectorAll("button[data-sport]")){
+    const sport=button.dataset.sport;
+    const count=button.querySelector(".sport-tab-count");
+    if(!count)continue;
+    const label=dailySportCountLabel(sport,false);
+    const value="("+label+")";
+    if(count.textContent!==value)count.textContent=value;
+    const scope=sport==="whats-on"?"Daily total across enabled live sports":"Daily schedule total";
+    const title=scope+": "+(label==="–"?"not yet available":label.endsWith("+")?"at least "+label.slice(0,-1)+"; some feeds not confirmed":label);
+    if(button.title!==title)button.title=title;
+  }
+}
+function recordDailySportCount(date,result){
+  if(date!==ensureDailyTotalsDate())return;
+  const {sportKey,games,error}=result;
+  if(error||!Array.isArray(games)){dailySportTotals.delete(sportKey);updateSportTabCounts();return}
+  const events=new Set();
+  for(const game of games){
+    const start=Date.parse(game.startTime||"");
+    if(Number.isFinite(start)&&toApiDate(new Date(start))!==date)continue;
+    if(/\b(cancel(?:l)?ed|postponed|abandoned)\b/i.test(statusText(game)))continue;
+    events.add(game.id!=null?String(game.id):[game.name,game.away,game.home,game.startTime].join("|"));
+  }
+  dailySportTotals.set(sportKey,events.size);
+  updateSportTabCounts();
+}
+function sportTabCountMarkup(){
+  return '<span class="sport-tab-count">(–)</span>';
+}
+
 function renderSportTabs(){
   const visible=getVisibleSportIds();
   if(selectedSport!=="whats-on"&&!visible.includes(selectedSport))selectedSport="whats-on";
-  const whatsOn=`<button data-sport="whats-on" class="${selectedSport==="whats-on"?"active":""}">What's On</button>`;
+  const whatsOn=`<button data-sport="whats-on" class="${selectedSport==="whats-on"?"active":""}">What's On${sportTabCountMarkup()}</button>`;
   const favoriteSports=getActiveProfile().favoriteSports||[];
   const sports=SPORT_CATALOG
     .filter(s=>visible.includes(s.id))
@@ -2072,9 +2125,10 @@ function renderSportTabs(){
       const ar=ai<0?9999:ai,br=bi<0?9999:bi;
       return ar-br || SPORT_CATALOG.indexOf(a)-SPORT_CATALOG.indexOf(b);
     })
-    .map(s=>`<button data-sport="${s.id}" class="${s.id===selectedSport?"active":""}"><span class="sport-tab-icon" aria-hidden="true">${sportVisual(s.id)[0]}</span><span>${escapeHtml(s.tab)}</span></button>`)
+    .map(s=>`<button data-sport="${s.id}" class="${s.id===selectedSport?"active":""}"><span class="sport-tab-icon" aria-hidden="true">${sportVisual(s.id)[0]}</span><span>${escapeHtml(s.tab)}</span>${sportTabCountMarkup()}</button>`)
     .join("");
   sportTabs.innerHTML=whatsOn+sports;
+  updateSportTabCounts();
 }
 
 function renderViewingModeSettings(){
@@ -4020,6 +4074,7 @@ async function updateWhatsOn(thisLoad,background){
       const result=await fetchSportGamesForWhatsOn(sport.id,date);
       if(thisLoad!==whatsOnLoadGeneration)return;
       results.push(result);
+      recordDailySportCount(date,result);
       completed++;
       if(result.error)failed++;
       if(coreKeys.has(sport.id))coreRemaining--;
@@ -4072,6 +4127,7 @@ async function updateWhatsOn(thisLoad,background){
       await Promise.all(pending.slice(i,i+2).map(async index=>{
         const result=await fetchSportGamesForWhatsOn(results[index].sportKey,date);
         if(thisLoad!==whatsOnLoadGeneration||result.error)return;
+        recordDailySportCount(date,result);
         results[index]=result;
         failed--;
       }));
@@ -4266,6 +4322,7 @@ async function loadLoveWeek(){
   }catch(error){if(weekLoad!==whatsOnLoadGeneration||scheduleView!=="week")return;console.error(error);setStatus("Could not load the LOVE-team week. Refresh in a moment.")}
 }
 async function loadGames(){
+  updateSportTabCounts();
   if(scheduleView==="week")return loadLoveWeek();
   if(selectedSport==="whats-on"){updateDateMeta();return loadWhatsOn()}
   favoritesOnly=false;updateDateMeta();dateLabel.textContent=formatDate(selectedDate,false);scheduleTitle.textContent=`${sportLabels[selectedSport]} Games`;gamesList.innerHTML="";const sportMeta=SPORT_CATALOG.find(s=>s.id===selectedSport);if(!sportMeta?.live){
@@ -4276,7 +4333,7 @@ async function loadGames(){
   }
   setStatus(`${sportMeta?.label||"This sport"} is enabled in 0.1C. Its live schedule and channel feed is the next data connection step.`);
   return
-}setStatus("Loading live games... If the free backend was asleep, this can take up to about a minute.",true);try{const date=toApiDate(selectedDate);const response=await fetch(`${API_BASE}/resolve?sport=${selectedSport}&date=${date}&provider=directv`);if(!response.ok)throw new Error(`HTTP ${response.status}`);const data=await response.json();syncServerTime(data.serverTime);let loadedGames=(Array.isArray(data.games)?data.games:[]).map(game=>({...game,_sportKey:selectedSport}));if(selectedSport==="ncaaf"){currentNcaafRankLookup=await fetchNcaafTop25Lookup();loadedGames=mergeNcaafTop25Ranks(loadedGames,currentNcaafRankLookup);currentNcaafRankingMeta={source:currentNcaafRankLookup?.source||data.rankingSource||"AP Top 25",week:data.rankingWeek??null,season:data.rankingSeason??null,healthy:Boolean(currentNcaafRankLookup)||data.rankingHealthy===true,rankedTeamCount:Number(currentNcaafRankLookup?.count||data.rankedTeamCount||0)};}else{currentNcaafRankingMeta=null;currentNcaafRankLookup=null;}currentGames=filterGamesForViewingMode(activeOrFutureGames(loadedGames),date);const modePrefix=selectedViewingMode==="standard"?"":`${VIEWING_MODES[selectedViewingMode].label} • `;scheduleTitle.textContent=`${modePrefix}${sportLabels[selectedSport]} Games (${currentGames.length})`;if(!currentGames.length){setStatus(selectedViewingMode==="national"?"No nationally televised linear-TV games match this sport and date.":selectedViewingMode==="local"?"No Pittsburgh / Tri-State local-team games match this sport and date.":"No games found for this sport and date.");return}if(isCollegeSport(selectedSport)){renderCollegeFilter();renderProFilter();renderCollegeGames()}else if(isProSport(selectedSport)){renderCollegeFilter();renderProFilter();renderProGames()}else{renderCollegeFilter();renderProFilter();hideStatus();renderGames(currentGames)}}catch(error){console.error(error);setStatus("Could not load live games. The backend may still be waking up; refresh in a moment.")}}
+}const sportKey=selectedSport,date=toApiDate(selectedDate),sportLoad=++whatsOnLoadGeneration;setStatus("Loading live games... If the free backend was asleep, this can take up to about a minute.",true);try{const response=await fetch(`${API_BASE}/resolve?sport=${sportKey}&date=${date}&provider=directv`);if(!response.ok)throw new Error(`HTTP ${response.status}`);const data=await response.json();if(sportLoad!==whatsOnLoadGeneration||selectedSport!==sportKey||date!==toApiDate(selectedDate))return;if(data?.status==="error"||!Array.isArray(data?.games))throw new Error("Invalid schedule response");recordDailySportCount(date,{sportKey,games:data.games});syncServerTime(data.serverTime);let loadedGames=data.games.map(game=>({...game,_sportKey:sportKey}));if(selectedSport==="ncaaf"){currentNcaafRankLookup=await fetchNcaafTop25Lookup();if(sportLoad!==whatsOnLoadGeneration)return;loadedGames=mergeNcaafTop25Ranks(loadedGames,currentNcaafRankLookup);currentNcaafRankingMeta={source:currentNcaafRankLookup?.source||data.rankingSource||"AP Top 25",week:data.rankingWeek??null,season:data.rankingSeason??null,healthy:Boolean(currentNcaafRankLookup)||data.rankingHealthy===true,rankedTeamCount:Number(currentNcaafRankLookup?.count||data.rankedTeamCount||0)};}else{currentNcaafRankingMeta=null;currentNcaafRankLookup=null;}currentGames=filterGamesForViewingMode(activeOrFutureGames(loadedGames),date);const modePrefix=selectedViewingMode==="standard"?"":`${VIEWING_MODES[selectedViewingMode].label} • `;scheduleTitle.textContent=`${modePrefix}${sportLabels[selectedSport]} Games (${currentGames.length})`;if(!currentGames.length){setStatus(selectedViewingMode==="national"?"No nationally televised linear-TV games match this sport and date.":selectedViewingMode==="local"?"No Pittsburgh / Tri-State local-team games match this sport and date.":"No games found for this sport and date.");return}if(isCollegeSport(selectedSport)){renderCollegeFilter();renderProFilter();renderCollegeGames()}else if(isProSport(selectedSport)){renderCollegeFilter();renderProFilter();renderProGames()}else{renderCollegeFilter();renderProFilter();hideStatus();renderGames(currentGames)}}catch(error){if(sportLoad!==whatsOnLoadGeneration)return;recordDailySportCount(date,{sportKey,error:true});console.error(error);setStatus("Could not load live games. The backend may still be waking up; refresh in a moment.")}}
 function loadFavorites(){whatsOnLoadGeneration++;favoritesOnly=true;updateDateMeta();const allFavs=getFavorites();const modeFavs=filterGamesForViewingMode(allFavs);currentGames=modeFavs;const favs=modeFavs;dateLabel.textContent="Favorites";const modePrefix=selectedViewingMode==="standard"?"":`${VIEWING_MODES[selectedViewingMode].label} • `;scheduleTitle.textContent=`${modePrefix}Favorite Games (${favs.length})`;if(!favs.length){gamesList.innerHTML="";setStatus(allFavs.length?`No favorite games match ${VIEWING_MODES[selectedViewingMode].label} mode.`:"No favorite games yet. Tap ☆ on a game to save it.");return}hideStatus();renderGames(favs)}
 
 const globalSearchResults=document.getElementById("globalSearchResults");
