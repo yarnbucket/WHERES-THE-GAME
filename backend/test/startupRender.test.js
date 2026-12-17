@@ -7,7 +7,7 @@ const html=fs.readFileSync(new URL("../../app.html",import.meta.url),"utf8");
 const source=html.slice(html.indexOf("async function updateWhatsOn("),html.indexOf("function teamMark("));
 const game=(id,sport)=>({id,name:id,_sportKey:sport,startTime:"2026-12-18T00:00:00Z"});
 
-async function runStartup({snapshot=true,failedSport=null,background=false,waitForFeed=null}={}){
+async function runStartup({snapshot=true,failedSport=null,background=false,waitForFeed=null,backgroundGames=null,feedGames=null,onRender=null}={}){
   const sports=["nfl","nba","nhl","soccer","golf","tennis","volleyball","rugby"];
   const rendered=[],progress=[],attempts={},requests=[];
   let visible=false;
@@ -18,9 +18,9 @@ async function runStartup({snapshot=true,failedSport=null,background=false,waitF
   };
   const context=vm.createContext({
     observeSmartSeasonCount(){},
-    currentGames:background?[game("saved","nba")]:[],favoritesOnly:false,lastWhatsOnClock:0,
+    currentGames:background?(backgroundGames||[game("saved","nba")]):[],favoritesOnly:false,lastWhatsOnClock:0,
     selectedDate:new Date("2026-12-17"),whatsOnLoadGeneration:1,SPORT_CATALOG:sports.map(id=>({id,live:true})),
-    sportTabs:{querySelectorAll:()=>[]},statusText:game=>String(game.status||""),getVisibleSportIds:()=>sports,dateLabel:{},scheduleTitle:{},gamesList,formatDate:()=>"",toApiDate:()=>"20261217",
+    isLiveGame:g=>["In Progress","First Half","Second Half"].includes(g.status),sportTabs:{querySelectorAll:()=>[]},statusText:game=>String(game.status||""),getVisibleSportIds:()=>sports,dateLabel:{},scheduleTitle:{},gamesList,formatDate:()=>"",toApiDate:()=>"20261217",
     showScheduleProgress:(label,percent)=>progress.push(percent),hideStatus(){},updateDateMeta(){},syncServerTime(){},
     wakeBackend:async()=>({}),fetchScheduleSnapshot:async()=>snapshot?{updatedAt:"2026-12-17T12:00:00Z",feeds:{nba:[game("saved","nba")]}}:null,
     filterGamesForViewingMode:games=>games,
@@ -28,9 +28,9 @@ async function runStartup({snapshot=true,failedSport=null,background=false,waitF
       requests.push(sportKey);attempts[sportKey]=(attempts[sportKey]||0)+1;
       if(waitForFeed)await waitForFeed(sportKey);
       if(sportKey===failedSport&&attempts[sportKey]===1)return {sportKey,error:"timeout",games:[]};
-      return {sportKey,games:sportKey==="nba"?[game("live","nba")]:sportKey==="soccer"?[game("late","soccer")]:[]};
+      return {sportKey,games:feedGames?feedGames(sportKey):sportKey==="nba"?[game("live","nba")]:sportKey==="soccer"?[game("late","soccer")]:[]};
     },
-    renderWhatsOn:games=>{visible=games.length>0;rendered.push(games.map(g=>g.id).sort().join(","))},
+    renderWhatsOn:games=>{visible=games.length>0;rendered.push(games.map(g=>g.id).sort().join(","));onRender?.(games)},
     document:{hidden:false,createElement:()=>({setAttribute(){}})},navigator:{onLine:true},console,
     setTimeout:fn=>{fn();return 0},
   });
@@ -116,4 +116,24 @@ test("a slow core feed does not block other feeds and no more than six are activ
   assert.deepEqual(started.slice(0,3),["nfl","nba","nhl"]);
   assert.ok(peak<=6,"sports service concurrency must remain bounded");
   assert.deepEqual(result.rendered,["saved","late,live"]);
+});
+
+test("background scan prioritizes live sports and publishes changed scores before a slow unrelated feed finishes",async()=>{
+  let releaseSlow,scorePublished;
+  const slow=new Promise(resolve=>{releaseSlow=resolve});
+  const early=new Promise(resolve=>{scorePublished=resolve});
+  const prior={...game("match","soccer"),status:"First Half",awayScore:0,homeScore:0};
+  const loading=runStartup({background:true,backgroundGames:[prior],
+    feedGames:sport=>sport==="soccer"?[{...prior,status:"Second Half",awayScore:2,homeScore:1}]:[],
+    waitForFeed:sport=>sport==="nfl"?slow:Promise.resolve(),
+    onRender:games=>{if(games.some(g=>g.id==="match"&&g.awayScore===2))scorePublished(true)}
+  });
+  let timer;
+  try{
+    assert.equal(await Promise.race([early,new Promise(resolve=>{timer=setTimeout(()=>resolve(false),300)})]),true,
+      "A changed live score must publish while the unrelated NFL request is still pending");
+  }finally{clearTimeout(timer);releaseSlow()}
+  const result=await loading;
+  assert.equal(result.requests[0],"soccer");
+  assert.equal(result.requests.length,8,"No additional requests for early score publishing");
 });
