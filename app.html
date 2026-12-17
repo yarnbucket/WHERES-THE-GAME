@@ -4602,10 +4602,6 @@ async function loadDailySearchFeeds(date,sports,generation){
   }
   await Promise.all(Array.from({length:Math.min(4,missing.length)},worker));
 }
-function searchDateAfter(day,offset){
-  return toApiDate(new Date(Date.UTC(Number(day.slice(0,4)),Number(day.slice(4,6))-1,Number(day.slice(6,8))+offset,12)));
-}
-
 function renderGlobalSearch(){
   const query=normalizeGameSearchText(gameSearchInput.value);
   if(query.length<2)return;
@@ -4630,8 +4626,8 @@ function renderGlobalSearch(){
   }else{
     if(globalSearchTitle.textContent!=="Upcoming games")globalSearchTitle.textContent="Upcoming games";
     const now=getCurrentServerTime()||new Date();
-    const today=toApiDate(now),lastDay=searchDateAfter(today,13);
-    const inRange=start=>Number.isFinite(start.getTime())&&toApiDate(start)>=today&&toApiDate(start)<=lastDay;
+    const today=toApiDate(now),end=now.getTime()+14*86400000,lastDay=toApiDate(new Date(end));
+    const inRange=start=>Number.isFinite(start.getTime())&&toApiDate(start)>=today&&start.getTime()<end;
     const days=Object.entries(globalSearchSnapshot?.days||{}).filter(([day])=>day>=today&&day<=lastDay);
     const upcoming=new Map();
     const eligible=game=>!isCompletedGame(game)&&!/\b(cancel(?:l)?ed|postponed|abandoned)\b/i.test(statusText(game));
@@ -4662,7 +4658,7 @@ function renderGlobalSearch(){
     matches=games.filter(game=>teamMatches.has(gameIdentityKey(game))||gameMatchesSearch(game,query))
       .sort((a,b)=>Date.parse(a.startTime)-Date.parse(b.startTime));
     const count=matches.length;
-    const matchesText=count ? count+" "+(count===1?"match":"matches") : "No upcoming matches";
+    const matchesText=count=>count ? count+" "+(count===1?"match":"matches") : "No upcoming matches";
     globalSearchStatus.textContent=globalSearchPending
       ? "Checking upcoming schedules…"
       : `${matchesText(count)}${globalSearchTeams && !globalSearchTeams.partial ? " · Team schedules up to 14 days" : " · Some team schedules are unavailable"}`;
