@@ -226,7 +226,7 @@ test("completion filters use feed values for structured game statuses",()=>{
   }
 });
 
-test("open What's On expires scheduled games, restores live games and removes finals",async()=>{
+test("open What's On allows live-status handoff, restores live games and removes finals",async()=>{
   const start=Date.parse("2026-12-05T12:00:00-05:00");
   let now=start-1000;
   let status="Scheduled";
@@ -252,7 +252,7 @@ test("open What's On expires scheduled games, restores live games and removes fi
   assert.deepEqual(displayed,["noon"]);
   now=start;
   context.tickWhatsOn();
-  assert.deepEqual(displayed,[]);
+  assert.deepEqual(displayed,["noon"]);
   for(const [label,expected] of [["In Progress",["noon"]],["Final",[]]]){
     status=label;
     context.nextWhatsOnFetch=0;
@@ -322,7 +322,7 @@ test("compact game shows the live score, provider channel and expandable card",(
   const game={id:"test",live:true,_sportKey:"nfl",away:"49ers",home:"Giants",awayScore:7,homeScore:0,awayLogo:"SF",homeLogo:"NY"};
   const html=context.renderCompactGame(game,[],new Set(["test"]));
   assert.match(html,/data-compact-game="test" open/);
-  assert.match(html,/LIVE<\/b> 7–0/);
+  assert.match(html,/LIVE<\/b><span class="compact-live-score"[^>]*>7–0/);
   assert.match(html,/>53<\/span>/);
   assert.equal(context.shortTeamName({_sportKey:"ncaab",away:"West Virginia Mountaineers"},"away"),"WVU");
   assert.equal(context.shortTeamName({_sportKey:"ncaab",homeSchool:"Pittsburgh"},"home"),"Pitt");
@@ -359,6 +359,7 @@ test("What's On retries only failed feeds and keeps the available games visible"
   const calls=[],frames=[];
   const context={
     whatsOnLoadGeneration:1,currentGames:[],selectedDate:new Date("2026-12-07"),
+    isLiveGame:()=>false,
     getVisibleSportIds:()=>["nfl","nhl"],SPORT_CATALOG:[{id:"nfl",live:true},{id:"nhl",live:true}],
     toApiDate:()=>"20261207",filterGamesForViewingMode:games=>games,
     document:{hidden:false,createElement:()=>({setAttribute(){}})},navigator:{onLine:true},
