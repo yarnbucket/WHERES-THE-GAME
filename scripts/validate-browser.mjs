@@ -233,15 +233,24 @@ async function checkStartupRequestQueue() {
       requested.push(sport);
       if(sport==="rugby")markLater();
       if(sport==="nfl")await slow;
-      const data={status:"ok",sport,date:url.searchParams.get("date"),count:0,games:[]};
+      const date=url.searchParams.get("date"),day=date.replace(/^(\d{4})(\d{2})(\d{2})$/,"$1-$2-$3");
+      const games=sport==="nfl"?["Final","Scheduled"].map((status,i)=>({id:"test-nfl-"+i,sport:"NFL",name:"Giants vs Cowboys",away:"Giants",home:"Cowboys",startTime:day+"T23:00:00Z",status,network:"ESPN",broadcast:"ESPN",directv:[],streaming:[],sources:[]})):[];
+      const data={status:"ok",sport,date,count:games.length,games};
       return route.fulfill({status:200,contentType:"application/json",headers:cors,body:JSON.stringify(data)});
     });
     await page.goto(`${FRONTEND}?queue=${Date.now()}`,{waitUntil:"domcontentloaded",timeout:60000});
     // Rugby must start even though the first NFL request has not responded.
     await Promise.race([later,new Promise((_,reject)=>{timeout=setTimeout(()=>reject(new Error("Slow core feed blocked later sports")),10000)})]);
     clearTimeout(timeout);
+    const pendingTab=await page.locator('button[data-sport="nfl"]').elementHandle();
+    assert.equal(await page.locator('button[data-sport="nfl"] .sport-tab-count').textContent(),"(–)");
     releaseSlow();
     await page.waitForFunction(()=>typeof nextWhatsOnFetch==="number"&&Number.isFinite(nextWhatsOnFetch),null,{timeout:20000});
+    assert.equal(await page.locator('button[data-sport="nfl"] .sport-tab-count').textContent(),"(2)");
+    assert.equal(await page.locator('button[data-sport="nba"] .sport-tab-count').textContent(),"(0)");
+    assert.equal(await page.locator('button[data-sport="whats-on"] .sport-tab-count').textContent(),"(2)");
+    assert.equal(await pendingTab.evaluate(el=>el===document.querySelector('button[data-sport="nfl"]')),true,"Feed updates must preserve tab nodes");
+    assert.equal(await page.locator("#dateMeta").isVisible(),false,"Redundant header row must not occupy space");
     const before=requested.filter(s=>s==="nba").length;
     await page.evaluate(()=>Promise.all([
       fetchSportGamesForWhatsOn("nba","20261217"),fetchSportGamesForWhatsOn("nba","20261217")
@@ -249,6 +258,12 @@ async function checkStartupRequestQueue() {
     assert.equal(requested.filter(s=>s==="nba").length,before+1,"Duplicate browser fetch was not coalesced");
     assert.ok(requested.includes("nfl")&&requested.includes("rugby"));
     console.log("WTG STARTUP QUEUE PASS: later feeds bypass slow NFL; identical overlapping requests share one network fetch.");
+    await page.locator('button[data-sport="nfl"]').click();
+    await page.waitForFunction(()=>document.querySelector('button[data-sport="nfl"] .sport-tab-count')?.textContent==="(2)");
+    await page.locator("#nextDay").click();
+    await page.waitForFunction(()=>document.querySelector('button[data-sport="nba"] .sport-tab-count')?.textContent==="(–)"&&document.querySelector('button[data-sport="nfl"] .sport-tab-count')?.textContent==="(2)");
+    assert.equal(await page.locator('button[data-sport="whats-on"] .sport-tab-count').textContent(),"(2+)");
+    console.log("WTG DAILY TAB TOTALS PASS: completed and scheduled games counted; empty feed zero; new day resets counts; header time hidden; tab node stable.");
   } finally {
     clearTimeout(timeout);
     releaseSlow();
