@@ -48,6 +48,18 @@ async function validateOnce() {
     console.warn("WTG DATA NOTICE: Current historical feed does not list Paramount+ for Japan-USA; controlled regression covers the stored fallback. No source is inserted into live data.");
   }
 
+  // The general resolver is optimized separately from the specialized Rugby route.
+  const generalDate = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()).replace(/-/g, "");
+  const generalUrl = `${BACKEND}/resolve?sport=nba&date=${generalDate}&provider=directv`;
+  const duplicates = await Promise.all([fetchWithTimeout(generalUrl), fetchWithTimeout(generalUrl)]);
+  for (const response of duplicates) {
+    assert(response.ok, `General resolver HTTP ${response.status}`);
+    const payload = await response.json();
+    assert(payload.status === "ok" && payload.sport === "nba" && payload.date === generalDate && payload.provider === "directv", "General resolver identity changed");
+    assert(Array.isArray(payload.games) && payload.count === payload.games.length, "General resolver payload contract changed");
+  }
+  console.log("WTG GENERAL RESOLVER PASS: overlapping NBA requests preserve the response contract.");
+
   const indexResponse = await fetchWithTimeout(`${FRONTEND}index.html?_=${Date.now()}`);
   assert(indexResponse.ok, `Frontend index HTTP ${indexResponse.status}`);
   const indexHtml = await indexResponse.text();

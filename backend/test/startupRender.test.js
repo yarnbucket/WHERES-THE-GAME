@@ -7,7 +7,7 @@ const html=fs.readFileSync(new URL("../../app.html",import.meta.url),"utf8");
 const source=html.slice(html.indexOf("async function updateWhatsOn("),html.indexOf("function teamMark("));
 const game=(id,sport)=>({id,name:id,_sportKey:sport,startTime:"2026-12-18T00:00:00Z"});
 
-async function runStartup({snapshot=true,failedSport=null,background=false}={}){
+async function runStartup({snapshot=true,failedSport=null,background=false,waitForFeed=null}={}){
   const sports=["nfl","nba","nhl","soccer","golf","tennis","volleyball","rugby"];
   const rendered=[],progress=[],attempts={},requests=[];
   let visible=false;
@@ -25,6 +25,7 @@ async function runStartup({snapshot=true,failedSport=null,background=false}={}){
     filterGamesForViewingMode:games=>games,
     fetchSportGamesForWhatsOn:async sportKey=>{
       requests.push(sportKey);attempts[sportKey]=(attempts[sportKey]||0)+1;
+      if(waitForFeed)await waitForFeed(sportKey);
       if(sportKey===failedSport&&attempts[sportKey]===1)return {sportKey,error:"timeout",games:[]};
       return {sportKey,games:sportKey==="nba"?[game("live","nba")]:sportKey==="soccer"?[game("late","soccer")]:[]};
     },
@@ -89,4 +90,25 @@ test("unchanged rendered schedule does not replace existing nodes",()=>{
   gamesList.firstElementChild={}; // another view replaced the schedule
   context.renderWhatsOn([game("b","nba")]);
   assert.equal(writes,3);
+});
+
+
+test("a slow core feed does not block other feeds and no more than six are active",async()=>{
+  const started=[];
+  let active=0,peak=0,releaseSlow;
+  const slow=new Promise(resolve=>{releaseSlow=resolve});
+  const loading=runStartup({waitForFeed:async sport=>{
+    started.push(sport);active++;peak=Math.max(peak,active);
+    if(sport==="nfl")await slow;
+    else await new Promise(resolve=>setImmediate(resolve));
+    active--;
+  }});
+  await new Promise(resolve=>setTimeout(resolve,60));
+  const advanced=started.includes("rugby");
+  releaseSlow();
+  const result=await loading;
+  assert.equal(advanced,true,"an available worker should start later feeds before slow NFL completes");
+  assert.deepEqual(started.slice(0,3),["nfl","nba","nhl"]);
+  assert.ok(peak<=6,"sports service concurrency must remain bounded");
+  assert.deepEqual(result.rendered,["saved","late,live"]);
 });

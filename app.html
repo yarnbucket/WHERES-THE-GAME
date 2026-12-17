@@ -3805,7 +3805,18 @@ async function wakeBackend(){
   }
 }
 
-async function fetchSportGamesForWhatsOn(sportKey,date){
+const pendingWhatsOnSports=new Map();
+function fetchSportGamesForWhatsOn(sportKey,date){
+  const key=JSON.stringify([sportKey,date,"directv"]);
+  if(pendingWhatsOnSports.has(key))return pendingWhatsOnSports.get(key);
+  const request=fetchSportGamesForWhatsOnUnshared(sportKey,date).finally(()=>{
+    if(pendingWhatsOnSports.get(key)===request)pendingWhatsOnSports.delete(key);
+  });
+  pendingWhatsOnSports.set(key,request);
+  return request;
+}
+
+async function fetchSportGamesForWhatsOnUnshared(sportKey,date){
   let lastError="request failed";
   for(let attempt=0;attempt<2;attempt++){
     const controller=new AbortController();
@@ -3952,8 +3963,10 @@ async function updateWhatsOn(thisLoad,background){
   const coreIds=["nfl","ncaaf","nba","ncaab","nhl","mlb"];
   const core=coreIds.map(id=>liveSports.find(s=>s.id===id)).filter(Boolean);
   const other=liveSports.filter(s=>!coreIds.includes(s.id));
-  const batches=[core];
-  for(let i=0;i<other.length;i+=batchSize)batches.push(other.slice(i,i+batchSize));
+  const orderedSports=[...core,...other];
+  const coreKeys=new Set(core.map(s=>s.id));
+  let coreRemaining=core.length;
+  let nextSport=0;
   let scheduleVisible=Boolean(snapshotGames.length&&gamesList.querySelector(".games"));
 
   const buildLoadedGames=()=>{
@@ -3970,31 +3983,33 @@ async function updateWhatsOn(thisLoad,background){
     return filterGamesForViewingMode([...dedupe.values()],date);
   };
 
-  for(const batch of batches){
-    if(thisLoad!==whatsOnLoadGeneration)return;
-    const label=batch===core&&core.length?"Checking core sports…":"Loading more sports…";
-    if(!background)showScheduleProgress(label,Math.floor(100*completed/liveSports.length));
-    await Promise.all(batch.map(async sport=>{
+  // Dispatch the core sports first, then reuse each slot as soon as it
+  // completes. A slow feed no longer holds up an entire group of requests.
+  if(!background)showScheduleProgress(core.length?"Checking core sports…":"Loading more sports…",0);
+  const runWorker=async()=>{
+    while(thisLoad===whatsOnLoadGeneration&&nextSport<orderedSports.length){
+      const sport=orderedSports[nextSport++];
       const result=await fetchSportGamesForWhatsOn(sport.id,date);
       if(thisLoad!==whatsOnLoadGeneration)return;
       results.push(result);
       completed++;
       if(result.error)failed++;
-      if(!background)showScheduleProgress(label,Math.floor(100*completed/liveSports.length));
-    }));
-    if(thisLoad!==whatsOnLoadGeneration)return;
+      if(coreKeys.has(sport.id))coreRemaining--;
+      if(!background)showScheduleProgress(coreRemaining?"Checking core sports…":"Loading more sports…",Math.floor(100*completed/liveSports.length));
 
-    // Once a usable schedule exists, keep it stable until all feeds finish.
-    // On a cold start, publish the first usable batch (core sports first).
-    if(!background&&!scheduleVisible&&completed<liveSports.length){
-      currentGames=buildLoadedGames();
-      if(currentGames.length){
-        renderWhatsOn(currentGames);
-        scheduleVisible=Boolean(gamesList.querySelector(".games"));
-        if(!scheduleVisible)gamesList.innerHTML="";
+      // Keep the saved schedule stable. If it is absent, show a usable core
+      // result early (or other games after all core feeds have responded).
+      if(!background&&!scheduleVisible&&completed<liveSports.length&&(coreKeys.has(sport.id)||coreRemaining===0)){
+        currentGames=buildLoadedGames();
+        if(currentGames.length){
+          renderWhatsOn(currentGames);
+          scheduleVisible=Boolean(gamesList.querySelector(".games"));
+          if(!scheduleVisible)gamesList.innerHTML="";
+        }
       }
     }
-  }
+  };
+  await Promise.all(Array.from({length:Math.min(batchSize,orderedSports.length)},runWorker));
 
   const serverTime=results.map(x=>x.serverTime).find(Boolean);
   if(serverTime && !background)syncServerTime(serverTime);
