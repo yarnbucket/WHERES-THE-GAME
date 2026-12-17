@@ -245,14 +245,61 @@ async function checkStartupRequestQueue() {
     await Promise.race([later,new Promise((_,reject)=>{timeout=setTimeout(()=>reject(new Error("Slow core feed blocked later sports")),10000)})]);
     clearTimeout(timeout);
     const pendingTab=await page.locator('button[data-sport="nfl"]').elementHandle();
-    assert.equal(await page.locator('button[data-sport="nfl"] .sport-tab-count').textContent(),"(–)");
+    assert.equal(await page.locator('button[data-sport="nfl"] .sport-tab-count').textContent(),"–");
     releaseSlow();
     await page.waitForFunction(()=>typeof nextWhatsOnFetch==="number"&&Number.isFinite(nextWhatsOnFetch),null,{timeout:20000});
-    assert.equal(await page.locator('button[data-sport="nfl"] .sport-tab-count').textContent(),"(2)");
-    assert.equal(await page.locator('button[data-sport="nba"] .sport-tab-count').textContent(),"(0)");
-    assert.equal(await page.locator('button[data-sport="whats-on"] .sport-tab-count').textContent(),"(2)");
+    assert.equal(await page.locator('button[data-sport="nfl"] .sport-tab-count').textContent(),"2");
+    assert.equal(await page.locator('button[data-sport="nba"] .sport-tab-count').textContent(),"0");
+    assert.equal(await page.locator('button[data-sport="whats-on"] .sport-tab-count').textContent(),"2");
     assert.equal(await pendingTab.evaluate(el=>el===document.querySelector('button[data-sport="nfl"]')),true,"Feed updates must preserve tab nodes");
     assert.equal(await page.locator("#dateMeta").isVisible(),false,"Redundant header row must not occupy space");
+    // Stress the existing display without changing the fixture's schedule or network calls.
+    for(const width of [360,412,1440]){
+      await page.setViewportSize({width,height:915});
+      const result=await page.evaluate(()=>{
+        const saved=new Map(dailySportTotals);
+        const all=document.querySelector('button[data-sport="whats-on"]');
+        const sport=document.querySelector('button[data-sport="nfl"]');
+        const zero=document.querySelector('button[data-sport="nba"] .sport-tab-count');
+        const read=()=>[all,sport].map(button=>{
+          const badge=button.querySelector(".sport-tab-count");
+          const tab=button.getBoundingClientRect(),box=badge.getBoundingClientRect();
+          return {text:badge.textContent,width:tab.width,height:tab.height,left:tab.left,badgeWidth:box.width,
+            fits:badge.scrollWidth<=badge.clientWidth+1&&box.right<=tab.right+1,
+            font:parseFloat(getComputedStyle(badge).fontSize),labelFont:parseFloat(getComputedStyle(button).fontSize),
+            background:getComputedStyle(badge).backgroundColor};
+        });
+        const samples=[];
+        try{
+          for(const n of [0,1,250,1000,9999]){
+            dailySportTotals.set("nfl",n);
+            // An unknown feed produces the aggregate's trailing +.
+            dailySportTotals.delete("nba");
+            updateSportTabCounts();samples.push(read());
+          }
+          dailySportTotals.set("nba",0);updateSportTabCounts();
+          return {samples,zeroState:zero.dataset.countState,zeroBackground:getComputedStyle(zero).backgroundColor};
+        }finally{
+          dailySportTotals.clear();for(const [key,value] of saved)dailySportTotals.set(key,value);
+          updateSportTabCounts();
+        }
+      });
+      for(const [i,n] of [0,1,250,1000,9999].entries()){
+        const [aggregate,sport]=result.samples[i];
+        assert.equal(aggregate.text,n+"+");assert.equal(sport.text,String(n));
+        for(const [j,badge] of [aggregate,sport].entries()){
+          const baseline=result.samples[0][j];
+          assert.ok(badge.fits,"Count fits inside its tab at "+width+"px");
+          assert.ok(badge.font>badge.labelFont,"Count is larger than sport label");
+          for(const key of ["width","height","left","badgeWidth"])assert.ok(Math.abs(badge[key]-baseline[key])<1,"Badge update shifted "+key+" at "+width+"px");
+        }
+      }
+      assert.equal(result.zeroState,"empty");
+      assert.notEqual(result.zeroBackground,result.samples[2][1].background,"Zero has a muted rather than gold badge");
+    }
+    await page.setViewportSize({width:412,height:915});
+    console.log("WTG INLINE COUNT BADGE PASS: 0–9999 and partial totals fit without reflow at 360px, 412px and 1440px.");
+
     const mlb=page.locator('button[data-sport="mlb"]');
     const mlbNode=await mlb.elementHandle();
     assert.equal(await mlb.isVisible(),true,"Smart Mode is opt-in");
@@ -281,10 +328,10 @@ async function checkStartupRequestQueue() {
     assert.ok(requested.includes("nfl")&&requested.includes("rugby"));
     console.log("WTG STARTUP QUEUE PASS: later feeds bypass slow NFL; identical overlapping requests share one network fetch.");
     await page.locator('button[data-sport="nfl"]').click();
-    await page.waitForFunction(()=>document.querySelector('button[data-sport="nfl"] .sport-tab-count')?.textContent==="(2)");
+    await page.waitForFunction(()=>document.querySelector('button[data-sport="nfl"] .sport-tab-count')?.textContent==="2");
     await page.locator("#nextDay").click();
-    await page.waitForFunction(()=>document.querySelector('button[data-sport="nba"] .sport-tab-count')?.textContent==="(–)"&&document.querySelector('button[data-sport="nfl"] .sport-tab-count')?.textContent==="(2)");
-    assert.equal(await page.locator('button[data-sport="whats-on"] .sport-tab-count').textContent(),"(2+)");
+    await page.waitForFunction(()=>document.querySelector('button[data-sport="nba"] .sport-tab-count')?.textContent==="–"&&document.querySelector('button[data-sport="nfl"] .sport-tab-count')?.textContent==="2");
+    assert.equal(await page.locator('button[data-sport="whats-on"] .sport-tab-count').textContent(),"2+");
     console.log("WTG DAILY TAB TOTALS PASS: completed and scheduled games counted; empty feed zero; new day resets counts; header time hidden; tab node stable.");
   } finally {
     clearTimeout(timeout);

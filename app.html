@@ -1157,7 +1157,7 @@ body:has(#gamesList .whats-section .games) #status.schedule-loading{display:none
 .college-filter-strip button[data-college-filter="women"]::after,
 .sport-tabs button:is([data-sport="collegesoccer"],[data-sport="collegevolleyball"])::after{content:"";position:absolute;inset:auto 8px 3px;height:2px;border-radius:2px;background:var(--menu-division-accent,linear-gradient(90deg,#a9dcff 50%,#ffb7d5 50%));pointer-events:none}
 .sport-tabs button[hidden]{display:none!important}
-.sport-tabs button:has(.sport-tab-icon){display:inline-flex;align-items:center;justify-content:center;gap:.35em}
+.sport-tabs button:has(.sport-tab-count){display:inline-flex;align-items:center;justify-content:center;gap:.35em}
 .sport-tab-icon{flex:none;line-height:1}
 .app:not(.week-mode):has(#sportTabs button[data-sport="whats-on"].active):has(#gamesList > .whats-section) > .section-head{display:none}
 .app > .header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;height:auto;row-gap:6px}
@@ -1189,7 +1189,10 @@ body:has(#gamesList .whats-section .games) #status.schedule-loading{display:none
 }
 /* Snapshot age is a diagnostic, except when the device is offline. */
 .header .date-meta[hidden]{display:none!important}
-.sport-tabs .sport-tab-count{display:inline-block;margin-inline-start:.2em;color:#ffd174;font-variant-numeric:tabular-nums;white-space:nowrap;min-width:3ch;text-align:center;font-size:.92em}
+/* Reserve four digits per sport, plus a fifth character for the aggregate's partial-total indicator. */
+.sport-tabs .sport-tab-count{display:inline-flex;flex:none;align-items:center;justify-content:center;box-sizing:content-box;min-inline-size:4ch;padding:.12em .22em;border-radius:6px;background:#ffd174;color:#102435;font-variant-numeric:tabular-nums;font-size:1.12em;font-weight:900;line-height:1.12;letter-spacing:0;white-space:nowrap;text-align:center}
+.sport-tabs button[data-sport="whats-on"] .sport-tab-count{min-inline-size:5.35ch}
+.sport-tabs .sport-tab-count:is([data-count-state="empty"],[data-count-state="unknown"]){background:#304b5e;color:#d4e1ec}
 @media(max-width:700px){.app > .header{min-height:54px!important}}
 .schedule-snapshot-note{display:none}
 :root:has(#developerModeSetting:checked) .schedule-snapshot-note,
@@ -2170,8 +2173,9 @@ function updateSportTabCounts(){
     const count=button.querySelector(".sport-tab-count");
     if(!count)continue;
     const label=dailySportCountLabel(sport,false);
-    const value="("+label+")";
-    if(count.textContent!==value)count.textContent=value;
+    if(count.textContent!==label)count.textContent=label;
+    const state=label==="–"?"unknown":label==="0"?"empty":"available";
+    if(count.dataset.countState!==state)count.dataset.countState=state;
     const scope=sport==="whats-on"?"Daily total across enabled live sports":"Daily schedule total";
     const title=scope+": "+(label==="–"?"not yet available":label.endsWith("+")?"at least "+label.slice(0,-1)+"; some feeds not confirmed":label);
     if(button.title!==title)button.title=title;
@@ -2193,7 +2197,7 @@ function recordDailySportCount(date,result){
   updateSportTabCounts();
 }
 function sportTabCountMarkup(){
-  return '<span class="sport-tab-count">(–)</span>';
+  return '<span class="sport-tab-count" data-count-state="unknown">–</span>';
 }
 
 function renderSportTabs(){

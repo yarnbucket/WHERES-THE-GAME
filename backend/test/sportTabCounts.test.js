@@ -4,7 +4,7 @@ import fs from "node:fs";
 import vm from "node:vm";
 
 const html=fs.readFileSync(new URL("../../app.html",import.meta.url),"utf8");
-function harness(){
+function harness(buttons=[]){
   const i=html.indexOf("const dailySportTotals=new Map()");
   assert.ok(i>=0,"daily total calculation is not implemented");
   const context=vm.createContext({
@@ -12,7 +12,7 @@ function harness(){
     selectedDate:new Date("2026-12-17T17:00:00Z"),
     toApiDate:date=>new Intl.DateTimeFormat("en-CA",{timeZone:"America/New_York",year:"numeric",month:"2-digit",day:"2-digit"}).format(date).replaceAll("-",""),
     SPORT_CATALOG:[{id:"nfl",live:true},{id:"nba",live:true},{id:"other",live:false}],
-    getVisibleSportIds:()=>["nfl","nba","other"],sportTabs:{querySelectorAll:()=>[]},
+    getVisibleSportIds:()=>["nfl","nba","other"],sportTabs:{querySelectorAll:()=>buttons},
     statusText:game=>String(game.status||"").toLowerCase()
   });
   vm.runInContext(html.slice(i,html.indexOf("function renderSportTabs",i)),context);
@@ -47,4 +47,34 @@ test("changing the selected date resets totals and late responses cannot populat
   assert.equal(h.dailySportCountLabel("nba"),"–");
   h.recordDailySportCount("20261218",{sportKey:"nba",games:[game("b","Scheduled","2026-12-18T22:00:00Z")]});
   assert.equal(h.dailySportCountLabel("nba"),"1");
+});
+
+test("inline badge uses exact unparenthesized counts, muted confirmed zero and distinguishable unknown feeds",()=>{
+  const makeButton=sport=>{
+    const count={textContent:"",dataset:{}};
+    return {dataset:{sport},count,querySelector:()=>count,title:""};
+  };
+  const nfl=makeButton("nfl"),nba=makeButton("nba"),all=makeButton("whats-on");
+  const h=harness([nfl,nba,all]);
+  const date="20261217";
+  h.updateSportTabCounts();
+  assert.equal(nfl.count.textContent,"–");
+  assert.equal(nfl.count.dataset.countState,"unknown");
+  assert.match(h.sportTabCountMarkup(),/data-count-state="unknown">–</);
+  h.recordDailySportCount(date,{sportKey:"nfl",games:Array.from({length:250},(_,i)=>game("nfl-"+i))});
+  assert.equal(nfl.count.textContent,"250");
+  assert.equal(nfl.count.dataset.countState,"available");
+  assert.equal(all.count.textContent,"250+");
+  assert.match(all.title,/at least 250/);
+  h.recordDailySportCount(date,{sportKey:"nba",games:[]});
+  assert.equal(nba.count.textContent,"0");
+  assert.equal(nba.count.dataset.countState,"empty");
+  assert.equal(all.count.textContent,"250");
+  h.recordDailySportCount(date,{sportKey:"nfl",games:Array.from({length:1000},(_,i)=>game("nfl-"+i))});
+  assert.equal(nfl.count.textContent,"1000");
+  assert.equal(all.count.textContent,"1000");
+  h.recordDailySportCount(date,{sportKey:"nfl",error:"timeout"});
+  assert.equal(nfl.count.textContent,"–");
+  assert.equal(nfl.count.dataset.countState,"unknown");
+  assert.equal(all.count.textContent,"0+");
 });
