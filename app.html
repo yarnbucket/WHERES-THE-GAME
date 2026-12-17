@@ -1166,6 +1166,34 @@ body:has(#gamesList .whats-section .games) #status.schedule-loading{display:none
 .provider-zip-form{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0}
 .provider-zip-form input,.provider-zip-form button{min-height:40px;padding:6px 10px;border:1px solid #39769c;border-radius:8px;background:#0b2234;color:#f4faff;font:inherit}
 .provider-zip-form input{width:7ch}
+/* Compact phone navigation: preserve the schedule cards and sticky column alignment. */
+@media (max-width:700px){
+  .app > .header{min-height:76px!important;padding:6px 10px!important;column-gap:8px;row-gap:2px;margin-bottom:4px}
+  .header .brand{gap:7px}
+  .header .logo,.header .gear{width:40px!important;height:40px!important;flex-basis:40px!important}
+  .header .logo{border-radius:12px;font-size:20px}
+  .header .brand h1{font-size:clamp(17px,5.35vw,25px)!important}
+  .header .brand p{margin-top:3px!important;font-size:7px!important;letter-spacing:.13em!important}
+  .header .date-meta{font-size:clamp(12px,3.4vw,14px);gap:.35em;line-height:1.2}
+  .app > .game-search-wrap{margin:0 0 5px}
+  .game-search{min-height:40px;padding-block:8px}
+  .app > .sport-tabs{margin:0 0 4px;padding:2px;gap:5px;border-radius:12px}
+  .sport-tabs button{min-height:40px;padding-block:7px}
+  .app > .date-row{grid-template-columns:40px minmax(0,1fr) 40px;margin:4px 0;padding:4px 0 2px;gap:8px}
+  .app > .date-row .navbtn{height:40px}
+  .app > .date-row .date-label{min-height:40px}
+  .app > .schedule-view-toggle{margin:4px 0 6px}
+  .schedule-view-toggle button{min-height:40px;padding:6px 8px}
+  .whats-section-head.whats-schedule-sticky{margin-block:4px;padding-block:3px}
+}
+/* Snapshot age is a diagnostic, except when the device is offline. */
+.schedule-snapshot-note{display:none}
+:root:has(#developerModeSetting:checked) .schedule-snapshot-note,
+:root[data-wtg-offline] .schedule-snapshot-note{display:block}
+.schedule-snapshot-offline{display:none}
+:root[data-wtg-offline] .schedule-snapshot-note{color:#ffe59b}
+:root[data-wtg-offline] .schedule-snapshot-offline{display:inline}
+
 </style>
 </head>
 <body>
@@ -1328,7 +1356,7 @@ body:has(#gamesList .whats-section .games) #status.schedule-loading{display:none
           <option value="sport">Sport</option>
         </select>
       </label>
-      <label class="profile-toggle-row"><span><strong>Developer Mode</strong><small>Show detailed sports-service loading progress.</small></span><span class="switch"><input id="developerModeSetting" type="checkbox"><span class="slider"></span></span></label>
+      <label class="profile-toggle-row"><span><strong>Developer Mode</strong><small>Show detailed loading progress and saved schedule age.</small></span><span class="switch"><input id="developerModeSetting" type="checkbox"><span class="slider"></span></span></label>
       <h3>TV Provider</h3>
       <p class="settings-copy">DIRECTV is the default. Choose another provider and Where's the Game will remember it on this device.</p>
       <div class="provider-options" id="providerOptions">
@@ -3733,7 +3761,7 @@ function renderWhatsOn(games){
   }).join("");
   const cachedRow=rows.find(row=>row.game?._snapshotUpdatedAt||row.items?.some(game=>game._snapshotUpdatedAt));
   const cachedAt=cachedRow?.game?._snapshotUpdatedAt||cachedRow?.items?.find(game=>game._snapshotUpdatedAt)?._snapshotUpdatedAt;
-  const freshness=cachedAt?`<p class="schedule-snapshot-note">Saved schedule &middot; Updated ${escapeHtml(formatDate(new Date(cachedAt),false))}, ${escapeHtml(formatTime(cachedAt))}</p>`:"";
+  const freshness=cachedAt?`<p class="schedule-snapshot-note"><span class="schedule-snapshot-offline">Offline &middot; </span>Saved schedule &middot; Updated ${escapeHtml(formatDate(new Date(cachedAt),false))}, ${escapeHtml(formatTime(cachedAt))}</p>`:"";
   const empty="No games found for this date.";
   const compact=whatsOnView==="compact";
   const toggle=selectedViewingMode==="standard"?`<button type="button" class="espn-visibility" aria-label="Show ESPN+ games" aria-pressed="${showEspnPlus}">ESPN+ ${showEspnPlus?"ON":"OFF"}</button>`:"";
@@ -4592,6 +4620,12 @@ renderSportsSettings();
 updateDateMeta();
 setInterval(()=>{tickWhatsOn();updateDateMeta()},1000);
 document.addEventListener("visibilitychange",tickWhatsOn);
+function updateSavedScheduleConnection(){
+  document.documentElement.toggleAttribute("data-wtg-offline",navigator.onLine===false);
+}
+updateSavedScheduleConnection();
+window.addEventListener("offline",updateSavedScheduleConnection);
+window.addEventListener("online",updateSavedScheduleConnection);
 window.addEventListener("online",tickWhatsOn);
 loadGames();
 hydrateLoveTeamPalettes().then(changed=>{if(changed&&currentGames.length)rerenderSchedule()});
