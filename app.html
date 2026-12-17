@@ -3612,6 +3612,85 @@ function whatsOnListingType(game){
   return televised||streams.includes("PRIME")||streams.includes("YouTube")||(Boolean(game.startTime)&&((game.racingSeries==="smx"&&streams.includes("Peacock"))||(game.racingSeries==="micro-sprints"&&streams.includes("FloRacing"))))?"card":null;
 }
 
+// Stable identities for compact games, full cards and grouped streams.
+function scheduleRowKey(row){
+  for(const attr of ["data-compact-game","data-game-key","data-espn-group"]){
+    const value=row.getAttribute(attr);
+    if(value!==null)return attr+":"+value;
+  }
+  return null;
+}
+
+// Compare the old and new generated trees, not the browser-mutated tree.
+// Unchanged subtrees keep loaded logos, fitted labels and channel patches.
+function patchScheduleNode(live,before,after){
+  if(before.isEqualNode(after))return live;
+  if(before.nodeName!==after.nodeName||live.nodeName!==before.nodeName){
+    live.replaceWith(after);return after;
+  }
+  if(live.nodeType!==1){
+    if(live.nodeValue!==after.nodeValue)live.nodeValue=after.nodeValue;
+    return live;
+  }
+  const oldChildren=Array.from(before.childNodes),newChildren=Array.from(after.childNodes),liveChildren=Array.from(live.childNodes);
+  // A changed multichannel box must be rebuilt for the existing display patch.
+  // A changed logo or name must use its new source and/or fit measurement.
+  if(live.matches(".directv-box,.team-mark,.compact-team-name")||
+      oldChildren.length!==newChildren.length||liveChildren.length!==oldChildren.length||
+      oldChildren.some((child,i)=>child.nodeName!==newChildren[i].nodeName||child.nodeName!==liveChildren[i].nodeName)){
+    live.replaceWith(after);return after;
+  }
+  for(const attr of before.attributes){
+    if(after.getAttribute(attr.name)===null)live.removeAttribute(attr.name);
+  }
+  for(const attr of after.attributes){
+    if(before.getAttribute(attr.name)!==attr.value)live.setAttribute(attr.name,attr.value);
+  }
+  oldChildren.forEach((child,i)=>patchScheduleNode(liveChildren[i],child,newChildren[i]));
+  return live;
+}
+
+function reconcileWhatsOnSection(live,before,after){
+  if(!before||!after||before.getAttribute("class")!==after.getAttribute("class"))return false;
+  const list=section=>section.querySelector(":scope > .games");
+  const liveList=list(live),oldList=list(before),newList=list(after);
+  if(!liveList||!oldList||!newList||oldList.getAttribute("class")!==newList.getAttribute("class"))return false;
+  const keyed=container=>{
+    const map=new Map();
+    for(const row of container.children){
+      const key=scheduleRowKey(row);
+      if(!key||map.has(key))return null;
+      map.set(key,row);
+    }
+    return map;
+  };
+  const existing=keyed(liveList),previous=keyed(oldList),incoming=keyed(newList);
+  if(!existing||!previous||!incoming||existing.size!==previous.size||[...previous.keys()].some(key=>!existing.has(key)))return false;
+
+  const header=section=>section.querySelector(":scope > .whats-section-head");
+  if(!header(live)||!header(before)||!header(after))return false;
+  patchScheduleNode(header(live),header(before),header(after));
+  const note=section=>section.querySelector(":scope > .schedule-snapshot-note");
+  const oldNote=note(live),newNote=note(after);
+  if(oldNote&&newNote){
+    if(!oldNote.isEqualNode(newNote))oldNote.replaceWith(newNote);
+  }else if(oldNote)oldNote.remove();
+  else if(newNote)live.insertBefore(newNote,liveList);
+
+  // Remove expired games first, so unaffected rows need not be moved.
+  for(const [key,row] of existing)if(!incoming.has(key))row.remove();
+  let index=0;
+  for(const [key,nextRow] of incoming){
+    let row=existing.get(key);
+    if(row)row=patchScheduleNode(row,previous.get(key),nextRow);
+    else row=nextRow;
+    const position=liveList.children[index]||null;
+    if(position!==row)liveList.insertBefore(row,position);
+    index++;
+  }
+  return true;
+}
+
 let lastWhatsOnMarkup=null,lastWhatsOnSection=null;
 
 function renderWhatsOn(games){
@@ -3665,18 +3744,37 @@ function renderWhatsOn(games){
     updateDateMeta();
     return;
   }
-  gamesList.innerHTML=markup;
+  let preserved=false;
+  if(lastWhatsOnMarkup&&lastWhatsOnSection===gamesList.firstElementChild&&typeof lastWhatsOnSection?.querySelector==="function"){
+    const previous=document.createElement("template"),incoming=document.createElement("template");
+    previous.innerHTML=lastWhatsOnMarkup;
+    incoming.innerHTML=markup;
+    const active=document.activeElement;
+    const anchor=window.scrollY>0?Array.from(lastWhatsOnSection.querySelectorAll(":scope > .games > *")).find(row=>row.getBoundingClientRect().bottom>0):null;
+    const anchorTop=anchor?.getBoundingClientRect().top;
+    preserved=reconcileWhatsOnSection(lastWhatsOnSection,previous.content.firstElementChild,incoming.content.firstElementChild);
+    if(preserved&&active?.isConnected&&active!==document.activeElement&&gamesList.contains(active))active.focus({preventScroll:true});
+    if(preserved&&anchor?.isConnected&&anchorTop!=null){
+      const delta=anchor.getBoundingClientRect().top-anchorTop;
+      if(Math.abs(delta)>1)window.scrollBy(0,delta);
+    }
+  }
+  if(!preserved)gamesList.innerHTML=markup;
   lastWhatsOnMarkup=markup;
   lastWhatsOnSection=gamesList.firstElementChild;
-  gamesList.querySelector(".espn-visibility")?.addEventListener("click",()=>{
+  const espnToggle=gamesList.querySelector(".espn-visibility");
+  if(espnToggle)espnToggle.onclick=()=>{
     showEspnPlus=!showEspnPlus;
     localStorage.setItem("wtg-show-espn-plus",showEspnPlus?"on":"off");
     renderWhatsOn(currentGames);
     gamesList.querySelector(".espn-visibility")?.focus();
-  });
+  };
   scheduleTitle.textContent=`${selectedViewingMode==="standard"?"":VIEWING_MODES[selectedViewingMode].label+" \u2022 "}What's On (${cards.length})`;
-  compactTeamNameObserver.disconnect();
-  gamesList.querySelectorAll("[data-compact-name]").forEach(label=>compactTeamNameObserver.observe(label));
+  const labels=new Set(gamesList.querySelectorAll("[data-compact-name]"));
+  const observed=compactTeamNameObserver.wtgLabels||new Set();
+  for(const label of observed)if(!labels.has(label))compactTeamNameObserver.unobserve(label);
+  for(const label of labels)if(!observed.has(label))compactTeamNameObserver.observe(label);
+  compactTeamNameObserver.wtgLabels=labels;
   updateDateMeta();
 }
 

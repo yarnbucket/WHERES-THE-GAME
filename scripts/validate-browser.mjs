@@ -1,5 +1,6 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 const FRONTEND = "https://yarnbucket.github.io/WHERES-THE-GAME/";
 const BACKEND = "https://wheres-the-game.onrender.com";
@@ -85,6 +86,77 @@ async function checkBrowser(fixture = null) {
   }
 }
 
+// Exercise the published reconciler with actual DOM nodes at phone and desktop widths.
+async function checkScheduleReconciliation() {
+  for (const viewport of [{width:412,height:915},{width:1440,height:900}]) {
+    const context = await browser.newContext({ viewport, serviceWorkers: "block" });
+    const page = await context.newPage();
+    try {
+      // PR validation exercises the candidate HTML without requiring production
+      // deployment. Post-merge validation exercises the actual published file.
+      if(process.env.GITHUB_EVENT_NAME==="pull_request"){
+        const candidate=readFileSync(new URL("../app.html",import.meta.url),"utf8");
+        await context.route(url=>url.origin===new URL(FRONTEND).origin&&url.pathname===new URL("app.html",FRONTEND).pathname,
+          route=>route.fulfill({status:200,contentType:"text/html; charset=utf-8",body:candidate}));
+      }
+      await page.goto(`${FRONTEND}?reconcile=${Date.now()}`, { waitUntil: "domcontentloaded", timeout: 60000 });
+      await page.waitForFunction(() => typeof reconcileWhatsOnSection === "function", null, { timeout: 20000 });
+      const result = await page.evaluate(() => {
+        // Cancel the automatic initial scan for this isolated test page.
+        whatsOnLoadGeneration++;
+        nextWhatsOnFetch=Infinity;
+        selectedSport="whats-on";
+        selectedDate=new Date();
+        selectedViewingMode="standard";
+        scheduleView="today";
+        favoritesOnly=false;
+        whatsOnView="compact";
+        whatsOnSort="time";
+        showEspnPlus=true;
+        const start=new Date(Date.now()+3600000).toISOString();
+        const game=(id,away,home)=>({id,_sportKey:"nba",sport:"NBA",name:away+" at "+home,away,home,
+          startTime:start,status:"Scheduled",network:"ESPN",broadcast:"ESPN",
+          awayLogo:"https://a.espncdn.com/i/teamlogos/nba/500/ny.png",
+          homeLogo:"https://a.espncdn.com/i/teamlogos/nba/500/bos.png"});
+        const initial=[game("phase2-a","New York Knicks","Boston Celtics"),game("phase2-b","Chicago Bulls","Miami Heat")];
+        gamesList.innerHTML="";
+        currentGames=initial;
+        renderWhatsOn(currentGames);
+        const rows=[...gamesList.querySelectorAll(".compact-game")];
+        if(rows.length!==2)return {rowCount:rows.length};
+        const first=rows.find(row=>row.dataset.compactGame.includes("phase2-a"));
+        const other=rows.find(row=>row!==first);
+        const logo=first.querySelector("img.team-logo");
+        first.open=true;
+        logo.style.visibility="visible";
+        const next=[{...initial[0],status:"In Progress",awayScore:12,homeScore:10},initial[1]];
+        currentGames=next;
+        renderWhatsOn(currentGames);
+        const after=[...gamesList.querySelectorAll(".compact-game")];
+        const updated=after.find(row=>row.dataset.compactGame.includes("phase2-a"));
+        developerModeSetting.checked=false;
+        developerModeSetting.dispatchEvent(new Event("change"));
+        showScheduleProgress("Checking core sports…",50);
+        const normalHidden=getComputedStyle(statusBox).display==="none";
+        developerModeSetting.checked=true;
+        developerModeSetting.dispatchEvent(new Event("change"));
+        const diagnostics=statusBox.classList.contains("schedule-progress")&&statusBox.textContent.includes("50%");
+        hideStatus();
+        return {rowCount:after.length,stableRow:updated===first,stableOther:after.includes(other),
+          stableLogo:updated.querySelector("img.team-logo")===logo,open:updated.open,
+          score:updated.querySelector(".compact-time").textContent,normalHidden,diagnostics};
+      });
+      assert.equal(result.rowCount,2);
+      assert.ok(result.stableRow&&result.stableOther&&result.stableLogo&&result.open,JSON.stringify(result));
+      assert.match(result.score,/LIVE.*12.*10/s);
+      assert.ok(result.normalHidden&&result.diagnostics,JSON.stringify(result));
+      console.log(`WTG STARTUP RECONCILIATION PASS: ${viewport.width}px, stable rows, logos, expanded cards, live score and developer toggle.`);
+    } finally {
+      await context.close();
+    }
+  }
+}
+
 const stream = { source: "Paramount+", service: "Paramount+", type: "streaming" };
 const fixture = {
   status: "ok", sport: "rugby", date: TEST_DATE, count: 1,
@@ -101,6 +173,7 @@ try {
   // Run the deterministic provider assertion separately from the live-data assertion.
   await checkBrowser(fixture);
   await checkBrowser();
+  await checkScheduleReconciliation();
 } catch (error) {
   console.error("WTG BROWSER VALIDATION FAILED:", error);
   process.exitCode = 1;
