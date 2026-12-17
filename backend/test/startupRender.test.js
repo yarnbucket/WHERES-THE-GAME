@@ -1,0 +1,92 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import vm from "node:vm";
+
+const html=fs.readFileSync(new URL("../../app.html",import.meta.url),"utf8");
+const source=html.slice(html.indexOf("async function updateWhatsOn("),html.indexOf("function teamMark("));
+const game=(id,sport)=>({id,name:id,_sportKey:sport,startTime:"2026-12-18T00:00:00Z"});
+
+async function runStartup({snapshot=true,failedSport=null,background=false}={}){
+  const sports=["nfl","nba","nhl","soccer","golf","tennis","volleyball","rugby"];
+  const rendered=[],progress=[],attempts={},requests=[];
+  let visible=false;
+  const gamesList={
+    set innerHTML(value){visible=false},
+    querySelector(selector){return selector===".games"&&visible?{}:null},
+    appendChild(){},
+  };
+  const context=vm.createContext({
+    currentGames:background?[game("saved","nba")]:[],favoritesOnly:false,lastWhatsOnClock:0,
+    selectedDate:new Date("2026-12-17"),whatsOnLoadGeneration:1,SPORT_CATALOG:sports.map(id=>({id,live:true})),
+    getVisibleSportIds:()=>sports,dateLabel:{},scheduleTitle:{},gamesList,formatDate:()=>"",toApiDate:()=>"20261217",
+    showScheduleProgress:(label,percent)=>progress.push(percent),hideStatus(){},updateDateMeta(){},syncServerTime(){},
+    wakeBackend:async()=>({}),fetchScheduleSnapshot:async()=>snapshot?{updatedAt:"2026-12-17T12:00:00Z",feeds:{nba:[game("saved","nba")]}}:null,
+    filterGamesForViewingMode:games=>games,
+    fetchSportGamesForWhatsOn:async sportKey=>{
+      requests.push(sportKey);attempts[sportKey]=(attempts[sportKey]||0)+1;
+      if(sportKey===failedSport&&attempts[sportKey]===1)return {sportKey,error:"timeout",games:[]};
+      return {sportKey,games:sportKey==="nba"?[game("live","nba")]:sportKey==="soccer"?[game("late","soccer")]:[]};
+    },
+    renderWhatsOn:games=>{visible=games.length>0;rendered.push(games.map(g=>g.id).sort().join(","))},
+    document:{hidden:false,createElement:()=>({setAttribute(){}})},navigator:{onLine:true},console,
+    setTimeout:fn=>{fn();return 0},
+  });
+  vm.runInContext(source,context);
+  await context.updateWhatsOn(1,background);
+  return {rendered,progress,attempts,requests,currentGames:context.currentGames.map(g=>g.id).sort()};
+}
+
+test("saved schedule stays visible until the combined live schedule is ready",async()=>{
+  const result=await runStartup();
+  assert.deepEqual(result.rendered,["saved","late,live"]);
+  assert.equal(result.requests.length,8);
+  assert.equal(result.progress.at(-1),100);
+});
+
+test("cold startup publishes core games first then the combined schedule",async()=>{
+  const result=await runStartup({snapshot:false});
+  assert.deepEqual(result.rendered,["live","late,live"]);
+  assert.deepEqual(result.requests.slice(0,3),["nfl","nba","nhl"]);
+});
+
+test("a failed feed is retried without discarding successful feeds",async()=>{
+  const result=await runStartup({failedSport:"soccer"});
+  assert.equal(result.attempts.soccer,2);
+  assert.deepEqual(result.rendered,["saved","live","late,live"]);
+});
+
+test("background refresh publishes once without startup progress",async()=>{
+  const result=await runStartup({background:true});
+  assert.deepEqual(result.rendered,["late,live"]);
+  assert.deepEqual(result.progress,[]);
+});
+
+test("unchanged rendered schedule does not replace existing nodes",()=>{
+  const src=html.slice(html.indexOf("function renderWhatsOn("),html.indexOf("const BACKEND_WAKE_TIMEOUT_MS"));
+  let writes=0;
+  const gamesList={
+    firstElementChild:null,
+    set innerHTML(value){writes++;this.firstElementChild={}},
+    querySelectorAll:()=>[],querySelector:()=>null
+  };
+  const context=vm.createContext({
+    gamesList,remainingGames:games=>games,sortWhatsOnGames:games=>games,whatsOnSort:"time",
+    whatsOnListingType:()=>"card",isFavorite:()=>false,profileAffinity:()=>({love:false}),
+    selectedViewingMode:"standard",showEspnPlus:true,whatsOnView:"compact",scheduleTitle:{},
+    renderCompactGame:game=>game.name,renderGame:game=>game.name,
+    directvNationalConflictKeys:()=>new Set(),compactTeamNameObserver:{disconnect(){},observe(){}},
+    updateDateMeta(){},lastWhatsOnMarkup:null,lastWhatsOnSection:null,
+  });
+  vm.runInContext(src,context);
+  context.renderWhatsOn([game("a","nba")]);
+  const original=gamesList.firstElementChild;
+  context.renderWhatsOn([game("a","nba")]);
+  assert.equal(writes,1);
+  assert.equal(gamesList.firstElementChild,original);
+  context.renderWhatsOn([game("b","nba")]);
+  assert.equal(writes,2);
+  gamesList.firstElementChild={}; // another view replaced the schedule
+  context.renderWhatsOn([game("b","nba")]);
+  assert.equal(writes,3);
+});
