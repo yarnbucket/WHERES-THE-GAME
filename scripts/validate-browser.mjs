@@ -213,6 +213,7 @@ async function checkStartupRequestQueue() {
   const fixtureTime=new Date("2026-12-17T14:00:00Z");
   await page.clock.setFixedTime(fixtureTime);
   const requested=[];
+  const teamSearches=[];
   let releaseSlow,markLater;
   const slow=new Promise(resolve=>{releaseSlow=resolve});
   const later=new Promise(resolve=>{markLater=resolve});
@@ -226,6 +227,12 @@ async function checkStartupRequestQueue() {
     }
     await context.route(url=>url.origin==="https://raw.githubusercontent.com"&&url.pathname.endsWith("/schedule-snapshot.json"),
       route=>route.fulfill({status:404,headers:cors,body:""}));
+    await context.route(url=>url.origin===BACKEND&&url.pathname==="/resolve/search-schedule",route=>{
+      const query=new URL(route.request().url()).searchParams.get("q");
+      teamSearches.push(query);
+      const games=["2026-12-20","2026-12-31"].map((day,i)=>({id:"search-pens-"+i,_sportKey:"nhl",sport:"NHL",name:"Penguins vs Rangers",away:"Pittsburgh Penguins",home:"New York Rangers",startTime:day+"T23:00:00Z",status:"Scheduled",network:"ESPN",broadcast:"ESPN",directv:[],streaming:[],sources:[]}));
+      return route.fulfill({status:200,contentType:"application/json",headers:cors,body:JSON.stringify({days:14,partial:false,games})});
+    });
     await context.route(url=>url.origin===BACKEND&&["/health","/resolve"].includes(url.pathname),async route=>{
       const url=new URL(route.request().url());
       if(url.pathname==="/health"){
@@ -309,6 +316,14 @@ async function checkStartupRequestQueue() {
     assert.equal(await page.locator('button[data-sport="nfl"]').isVisible(),true);
     assert.equal(await page.locator('button[data-sport="nba"]').isVisible(),true,"In-season zero does not hide NBA");
     assert.ok(requested.includes("mlb"),"Off-season schedules are still checked");
+    const beforeHiddenSearch=requested.length;
+    await page.locator("#gameSearchInput").fill("WNBA");
+    await page.waitForFunction(()=>document.getElementById("globalSearchStatus").textContent==="0 games");
+    assert.match(await page.locator("#globalSearchTitle").textContent(),/WNBA/);
+    assert.equal(requested.length,beforeHiddenSearch,"Hidden sport search uses its existing confirmed feed");
+    assert.equal(teamSearches.length,0,"League search must not call team schedule endpoint");
+    await page.locator("#gameSearchInput").fill("");
+
     await page.evaluate(()=>{recordDailySportCount("20261217",{sportKey:"mlb",error:"timeout",games:[]})});
     assert.equal(await mlb.isVisible(),false,"Failed feed preserves season state");
     await page.evaluate(()=>{recordDailySportCount("20261217",{sportKey:"mlb",games:[{id:"opening",startTime:"2026-12-17T23:00:00Z",status:"Scheduled"}]})});
@@ -333,6 +348,48 @@ async function checkStartupRequestQueue() {
     await page.waitForFunction(()=>document.querySelector('button[data-sport="nba"] .sport-tab-count')?.textContent==="–"&&document.querySelector('button[data-sport="nfl"] .sport-tab-count')?.textContent==="2");
     assert.equal(await page.locator('button[data-sport="whats-on"] .sport-tab-count').textContent(),"2+");
     console.log("WTG DAILY TAB TOTALS PASS: completed and scheduled games counted; empty feed zero; new day resets counts; header time hidden; tab node stable.");
+    // Selected date is the 18th, not the fixture clock's 17th.
+    // Seed the cache through the same function the normal daily loader uses.
+    await page.evaluate(()=>{
+      const date=toApiDate(selectedDate),make=(sport,id,time,status,away,home)=>({id,_sportKey:sport,name:away+" vs "+home,away,home,startTime:"2026-12-18T"+time+":00Z",status,network:"ESPN",broadcast:"ESPN",directv:[],streaming:[],sources:[]});
+      recordDailySportCount(date,{sportKey:"nba",games:[make("nba","nba-late","23:00","Scheduled","Boston Celtics","Miami Heat")]});
+      recordDailySportCount(date,{sportKey:"ncaab",games:[make("ncaab","college-final","16:00","Final","Duke","Pitt")]});
+      recordDailySportCount(date,{sportKey:"ncaaw",games:[make("ncaaw","college-women","21:00","Scheduled","UConn","St Johns")]});
+      recordDailySportCount(date,{sportKey:"wnba",games:[]});
+      recordDailySportCount(date,{sportKey:"otherbasketball",games:[]});
+    });
+    const cachedRequests=requested.length;
+    const search=page.locator("#gameSearchInput"),results=page.locator(".global-search-result");
+    await search.fill("Basketball");
+    await page.waitForFunction(()=>document.getElementById("globalSearchStatus").textContent==="3 games");
+    assert.match(await page.locator("#globalSearchTitle").textContent(),/Basketball.*Dec 18/i);
+    assert.equal(await results.count(),3);
+    assert.match(await results.nth(0).textContent(),/Final/);
+    assert.match(await results.nth(1).textContent(),/NCAA Women's Basketball/);
+    assert.match(await results.nth(2).textContent(),/NBA/);
+    await search.fill("NCAAB");
+    await page.waitForFunction(()=>document.getElementById("globalSearchStatus").textContent==="1 game");
+    assert.match(await results.nth(0).textContent(),/Duke/);
+    await search.fill("ncaaw");
+    await page.waitForFunction(()=>document.getElementById("globalSearchStatus").textContent==="1 game"&&document.getElementById("globalSearchTitle").textContent.includes("NCAAW"));
+    assert.match(await results.nth(0).textContent(),/NCAA Women's Basketball/);
+    await search.fill("College Basketball");
+    await page.waitForFunction(()=>document.getElementById("globalSearchStatus").textContent==="2 games");
+    assert.equal(requested.length,cachedRequests,"Cached daily search must not make additional sport requests");
+    assert.equal(teamSearches.length,0,"Sport and league queries never use 14-day team requests");
+    await search.fill("MLB");
+    await page.waitForFunction(()=>document.getElementById("globalSearchStatus").textContent==="0 games");
+    assert.equal(requested.length,cachedRequests+1,"A missing daily feed gets one targeted request");
+    assert.equal(requested.at(-1),"mlb");
+    await search.fill("Penguins");
+    await page.waitForFunction(()=>document.getElementById("globalSearchStatus").textContent.includes("Team schedules up to 14 days"));
+    assert.deepEqual(teamSearches,["Penguins"]);
+    assert.equal(await results.count(),1,"Team result excludes game outside 14-day window");
+    assert.match(await results.nth(0).textContent(),/Dec 20/i);
+    await results.nth(0).click();
+    assert.equal(await page.locator("#searchGameDialog").isVisible(),true,"Retain match detail dialog");
+    console.log("WTG SMART SEARCH PASS: selected-date sport groups, league aliases, cached results, hidden sports, targeted missing feeds, 14-day team results and matchup details.");
+
   } finally {
     clearTimeout(timeout);
     releaseSlow();
