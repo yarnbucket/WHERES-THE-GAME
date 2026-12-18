@@ -91,3 +91,52 @@ test("Trivia URL helper defaults to the ordinary web search",()=>{
   assert.equal(u.searchParams.get("udm"),null);
   assert.equal(u.searchParams.get("q"),"Seattle Kraken vs Pittsburgh Penguins NHL multiple choice trivia questions and answers");
 });
+
+
+function triviaLink(game,mode="web"){
+  const {pair}=h.matchupSearchContext(game);
+  return {href:h.matchupTriviaUrl(game,mode==="ai"),dataset:{triviaSport:game._sportKey,triviaPair:String(pair),triviaMode:mode,triviaWebBase:h.matchupTriviaUrl(game,false),triviaAiBase:h.matchupTriviaUrl(game,true)},setAttribute(key,value){assert.equal(key,"href");this.href=value}};
+}
+test("Every sport has varied categories and the previous category is excluded even with deterministic randomness",()=>{
+  for(const sport of vm.runInContext("SPORT_CATALOG",h)){
+    const options=h.triviaCategoryOptions(sport.id,true);
+    assert.ok(options.length>=8,sport.id);
+    const first=h.chooseTriviaCategory(sport.id,true,"",()=>0);
+    const second=h.chooseTriviaCategory(sport.id,true,first,()=>0);
+    assert.notEqual(first,second);
+    assert.ok(options.includes(second));
+  }
+  assert.ok(h.triviaCategoryOptions("golf",false).includes("major tournament history"));
+  assert.ok(!h.triviaCategoryOptions("golf",false).includes("head-to-head history"));
+  assert.ok(h.triviaCategoryOptions("nhl",true).includes("goalies and scoring records"));
+});
+test("Trivia activation varies the query without changing the destinations, matching categories across modes",()=>{
+  const game={_sportKey:"nhl",away:"Seattle Kraken",home:"Pittsburgh Penguins"};
+  const link=triviaLink(game);
+  const first=h.randomizeTriviaLink(link,()=>0);
+  const web=new URL(link.href),ai=new URL(link.dataset.alternateUrl);
+  assert.equal(web.origin,"https://www.google.com");assert.equal(web.pathname,"/search");assert.equal(web.searchParams.get("udm"),null);
+  assert.equal(web.searchParams.get("q"),"Seattle Kraken vs Pittsburgh Penguins NHL "+first+" multiple choice trivia questions and answers");
+  assert.equal(ai.searchParams.get("udm"),"50");assert.ok(ai.searchParams.get("q").includes(first));
+  const second=h.randomizeTriviaLink(link,()=>0);
+  assert.notEqual(second,first);
+  assert.ok(!new URL(link.href).searchParams.get("q").includes(first));
+  link.dataset.triviaMode="ai";
+  const third=h.randomizeTriviaLink(link,()=>0);
+  assert.notEqual(third,second);
+  assert.equal(new URL(link.href).searchParams.get("udm"),"50");
+  assert.equal(new URL(link.dataset.alternateUrl).searchParams.get("udm"),null);
+  assert.equal(link.dataset.triviaCategory,third);
+});
+test("Rendering does not select random categories; only trivia activation does",()=>{
+  const game={_sportKey:"nba",away:"Knicks",home:"Celtics"};
+  const before=vm.runInContext("lastTriviaCategory",h);
+  const first=h.renderTriviaLinks(game,false);
+  assert.equal(first,h.renderTriviaLinks(game,false));
+  assert.equal(vm.runInContext("lastTriviaCategory",h),before);
+  const link=triviaLink(game);
+  h.handleTriviaActivation({type:"click",target:{closest:()=>null}});
+  assert.equal(vm.runInContext("lastTriviaCategory",h),before);
+  h.handleTriviaActivation({type:"click",target:{closest:()=>link}});
+  assert.notEqual(link.dataset.triviaCategory,before);
+});
