@@ -1139,7 +1139,9 @@ body:has(#gamesList .whats-section .games) #status.schedule-loading{display:none
 .trivia-dialog a:focus-visible,.trivia-dialog button:focus-visible{outline:2px solid #9de8ff;outline-offset:2px}
 .trivia-dialog .trivia-random{justify-content:center;background:#126db0;border:1px solid #6ad7ff;border-radius:12px;margin-bottom:10px}
 .trivia-dialog .trivia-teams{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px}
-.trivia-dialog .trivia-team{flex-direction:column;text-align:center;justify-content:center;background:#0e293b;border:1px solid #347e9f;border-radius:12px}
+.trivia-dialog .trivia-team{flex-direction:column;text-align:center;justify-content:center;background:#0e293b;border:1px solid #347e9f;border-radius:12px;touch-action:pan-y;-webkit-touch-callout:none;user-select:none}
+.trivia-dialog .trivia-back{width:100%;margin-top:10px;text-align:left;padding:9px 12px;font-weight:750}
+.trivia-dialog .trivia-subject-mark{display:inline-grid;vertical-align:middle;margin-right:8px}
 .trivia-dialog .trivia-team-mark{position:relative;display:grid;place-items:center;flex:none;width:42px;height:42px;border-radius:8px;background:#13364e}
 .trivia-dialog .trivia-team-mark img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#eef3f7;border-radius:8px;visibility:hidden}
 .trivia-dialog .trivia-topic{border-top:1px solid #23465d}
@@ -4559,6 +4561,26 @@ function triviaMenuTopics(meta){
     ...(TRIVIA_SPORT_TOPICS[group]||[]).map(topic=>[topic.charAt(0).toUpperCase()+topic.slice(1),topic])
   ];
 }
+// Individual teams and competitors use only their own subject and existing sport context.
+function triviaTeamTopics(meta){
+  const group=SPORT_CATALOG.find(item=>item.id===meta.sport)?.group;
+  const individual=["Tennis","Combat","Golf","Racing","Olympic"].includes(group)&&meta.sport!=="wrestling";
+  const college=/^(?:ncaa|college|cbaseball|softball|wrestling)/.test(meta.sport);
+  const history=individual?["Career history","career history"]:college?["Program history","program history"]:["Franchise / team history","team and franchise history"];
+  const championships=meta.sport==="nhl"?["Stanley Cup championships","Stanley Cup championships"]:meta.sport==="nfl"?["Super Bowl history","Super Bowl history"]:meta.sport==="mlb"?["World Series history","World Series history"]:college?["Tournament & championship history","tournament and championship history"]:["Championships & titles","championships and titles"];
+  return [history,championships,
+    [individual?"Career highlights":"Legendary players / competitors",individual?"career highlights":"legendary players and competitors"],
+    ["Records & milestones","records and milestones"],["Historical eras","historical eras"],
+    ...(!individual&&["Football","Baseball","Hockey","Basketball","Soccer"].includes(group)?[college?["Coaches & recruiting","coaches and recruiting"]:group==="Soccer"?["Transfers & coaches","transfers and coaches"]:["Trades & draft picks","trades and draft picks"]]:[]),
+    ["Expert challenge","challenging expert trivia"],
+    ...(TRIVIA_SPORT_TOPICS[group]||[]).map(topic=>[topic.charAt(0).toUpperCase()+topic.slice(1),topic])
+  ];
+}
+let lastTeamTriviaCategory="";
+function chooseTeamTriviaCategory(meta,previous="",random=Math.random){
+  const choices=triviaTeamTopics(meta).map(([,topic])=>topic).filter(topic=>topic!==previous);
+  return choices[Math.floor(random()*choices.length)];
+}
 // Choose only on activation, never on a schedule render or settings change.
 const TRIVIA_SPORT_TOPICS={
   Football:["great quarterbacks and receivers","historic playoff games"],
@@ -4612,35 +4634,72 @@ function cancelTriviaHold(){
   if(triviaHold)clearTimeout(triviaHold.timer);
   triviaHold=null;
 }
+function triviaMenuAnchor(label,url,cls,extra=""){
+  return `<a class="${cls}" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" ${extra}>${label}</a>`;
+}
+function triviaTeamMark(side){
+  const mark=escapeHtml(teamMark(side.name));
+  const logo=side.logo?`<img src="${escapeHtml(side.logo)}" alt="" decoding="async" onload="this.previousElementSibling.hidden=true;this.style.visibility='visible'" onerror="this.remove()">`:"";
+  return `<span class="trivia-team-mark" aria-hidden="true"><span>${mark}</span>${logo}</span>`;
+}
+function triviaMenuState(){
+  if(!triviaOrigin)return null;
+  return {meta:JSON.parse(triviaOrigin.dataset.triviaMenu),ai:triviaOrigin.dataset.triviaMode==="ai"};
+}
+function renderTriviaMatchupMenu(focusSide=null){
+  const state=triviaMenuState();
+  if(!state)return;
+  const {meta,ai}=state,dialog=document.getElementById("triviaDialog");
+  document.getElementById("triviaDialogTitle").textContent="Trivia";
+  document.getElementById("triviaSubject").textContent=meta.subject||meta.context;
+  const teamLinks=meta.sides.map((side,index)=>triviaMenuAnchor(
+    `${triviaTeamMark(side)}<span>${escapeHtml(side.name)} trivia</span>`,
+    triviaSubjectUrl(side.name,meta.context,ai),"trivia-team",
+    `data-trivia-side="${index}" aria-label="${escapeHtml(side.name)} trivia. Hold or press Down Arrow for categories."`
+  )).join("");
+  const base=ai?triviaOrigin.dataset.triviaAiBase:triviaOrigin.dataset.triviaWebBase;
+  document.getElementById("triviaChoices").innerHTML=triviaMenuAnchor("🎲 Random trivia",base,"trivia-random",'data-trivia-random')+
+    (teamLinks?`<div class="trivia-teams">${teamLinks}</div>`:"")+
+    triviaMenuTopics(meta).map(([label,topic])=>triviaMenuAnchor(`${escapeHtml(label)}<span aria-hidden="true">›</span>`,triviaCategoryUrl(base,topic),"trivia-topic")).join("");
+  dialog.scrollTop=0;
+  if(focusSide!==null)dialog.querySelector(`[data-trivia-side="${focusSide}"]`)?.focus({preventScroll:true});
+}
 function openTriviaMenu(link){
   if(!link?.isConnected)return;
-  const meta=JSON.parse(link.dataset.triviaMenu),ai=link.dataset.triviaMode==="ai";
   const dialog=document.getElementById("triviaDialog");
   if(dialog.open)return;
   triviaOrigin=link;
-  document.getElementById("triviaSubject").textContent=meta.subject||meta.context;
-  const anchor=(label,url,cls,extra="")=>`<a class="${cls}" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" ${extra}>${label}</a>`;
-  const teamLinks=meta.sides.map(side=>{
-    const mark=escapeHtml(teamMark(side.name));
-    const logo=side.logo?`<img src="${escapeHtml(side.logo)}" alt="" decoding="async" onload="this.previousElementSibling.hidden=true;this.style.visibility='visible'" onerror="this.remove()">`:"";
-    return anchor(`<span class="trivia-team-mark" aria-hidden="true"><span>${mark}</span>${logo}</span><span>${escapeHtml(side.name)} trivia</span>`,triviaSubjectUrl(side.name,meta.context,ai),"trivia-team");
-  }).join("");
-  const base=ai?link.dataset.triviaAiBase:link.dataset.triviaWebBase;
-  document.getElementById("triviaChoices").innerHTML=anchor("🎲 Random trivia",base,"trivia-random",'data-trivia-random')+
-    (teamLinks?`<div class="trivia-teams">${teamLinks}</div>`:"")+
-    triviaMenuTopics(meta).map(([label,topic])=>anchor(`${escapeHtml(label)}<span aria-hidden="true">›</span>`,triviaCategoryUrl(base,topic),"trivia-topic")).join("");
+  renderTriviaMatchupMenu();
   dialog.showModal();
+}
+function openTeamTriviaMenu(link){
+  const state=triviaMenuState(),dialog=document.getElementById("triviaDialog");
+  if(!state||!dialog.open||!link?.isConnected)return;
+  const {meta,ai}=state,index=Number(link.dataset.triviaSide),side=meta.sides[index];
+  if(!side||!Number.isInteger(index))return;
+  const base=triviaSubjectUrl(side.name,meta.context,ai);
+  document.getElementById("triviaDialogTitle").textContent="Team / competitor trivia";
+  document.getElementById("triviaSubject").innerHTML=`<span class="trivia-subject-mark">${triviaTeamMark(side)}</span>${escapeHtml(side.name)} · ${escapeHtml(meta.context)}`;
+  document.getElementById("triviaChoices").innerHTML=triviaMenuAnchor("🎲 Random team trivia",base,"trivia-random",`data-trivia-team-random="${index}"`)+
+    triviaTeamTopics(meta).map(([label,topic])=>triviaMenuAnchor(`${escapeHtml(label)}<span aria-hidden="true">›</span>`,triviaCategoryUrl(base,topic),"trivia-topic")).join("")+
+    `<button type="button" class="trivia-back" data-trivia-back="${index}">‹ Back to matchup trivia</button>`;
+  dialog.scrollTop=0;
+  dialog.querySelector(".trivia-random")?.focus({preventScroll:true});
+}
+function openTriviaCategories(link){
+  if(link.dataset?.triviaSide!==undefined)openTeamTriviaMenu(link);
+  else openTriviaMenu(link);
 }
 function startTriviaHold(event){
   cancelTriviaHold();
   triviaSuppressClick=false;
-  const link=event.target.closest?.("a.matchup-trivia");
+  const link=event.target.closest?.("a.matchup-trivia,a.trivia-team[data-trivia-side]");
   if(!link||event.button!==0||event.isPrimary===false)return;
   const hold={link,x:event.clientX,y:event.clientY,id:event.pointerId};
   hold.timer=setTimeout(()=>{
     if(triviaHold!==hold||!link.isConnected)return;
     triviaSuppressClick=true;
-    openTriviaMenu(link);
+    openTriviaCategories(link);
     cancelTriviaHold();
   },500);
   triviaHold=hold;
@@ -4649,19 +4708,19 @@ function moveTriviaHold(event){
   if(triviaHold&&event.pointerId===triviaHold.id&&Math.hypot(event.clientX-triviaHold.x,event.clientY-triviaHold.y)>10)cancelTriviaHold();
 }
 function handleTriviaContextMenu(event){
-  const link=event.target.closest?.("a.matchup-trivia");
+  const link=event.target.closest?.("a.matchup-trivia,a.trivia-team[data-trivia-side]");
   if(!link)return;
   event.preventDefault();
   cancelTriviaHold();
   triviaSuppressClick=true;
-  openTriviaMenu(link);
+  openTriviaCategories(link);
 }
 function handleTriviaKey(event){
-  const link=event.target.closest?.("a.matchup-trivia");
+  const link=event.target.closest?.("a.matchup-trivia,a.trivia-team[data-trivia-side]");
   if(!link||!(event.key==="ContextMenu"||event.shiftKey&&event.key==="F10"||event.key==="ArrowDown"))return;
   event.preventDefault();
   cancelTriviaHold();
-  openTriviaMenu(link);
+  openTriviaCategories(link);
 }
 function handleTriviaActivation(event){
   if(triviaSuppressClick&&event.type==="click"&&event.detail>0){
@@ -5306,8 +5365,17 @@ document.addEventListener("keydown",handleTriviaKey,true);
 document.getElementById("triviaClose").addEventListener("click",()=>triviaDialog.close());
 triviaDialog.addEventListener("click",event=>{
   if(event.target===triviaDialog){triviaDialog.close();return}
+  const back=event.target.closest("[data-trivia-back]");
+  if(back){renderTriviaMatchupMenu(Number(back.dataset.triviaBack));return}
   const choice=event.target.closest("a");
   if(!choice)return;
+  if(choice.hasAttribute("data-trivia-team-random")){
+    const state=triviaMenuState(),side=state?.meta.sides[Number(choice.dataset.triviaTeamRandom)];
+    if(!side){event.preventDefault();return}
+    const category=chooseTeamTriviaCategory(state.meta,lastTeamTriviaCategory);
+    lastTeamTriviaCategory=category;
+    choice.href=triviaCategoryUrl(triviaSubjectUrl(side.name,state.meta.context,state.ai),category);
+  }
   if(choice.hasAttribute("data-trivia-random")&&triviaOrigin){
     randomizeTriviaLink(triviaOrigin);
     choice.href=triviaOrigin.href;
