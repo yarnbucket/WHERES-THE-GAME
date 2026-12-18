@@ -665,10 +665,11 @@ const fixture = {
 try {
   // Run the deterministic provider assertion separately from the live-data assertion.
   await checkBrowser(fixture);
-  await checkBrowser();
   await checkScheduleReconciliation();
   await checkStartupRequestQueue();
   await checkDailyCountRecovery();
+  // Keep the production endpoint assertion mandatory, after deterministic contracts.
+  await checkBrowser();
 } catch (error) {
   console.error("WTG BROWSER VALIDATION FAILED:", error);
   process.exitCode = 1;
