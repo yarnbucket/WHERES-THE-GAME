@@ -1126,13 +1126,11 @@ body:has(#gamesList .whats-section .games) #status.schedule-loading{display:none
 .compact-game.compact-love{border-color:var(--compact-love-secondary);background:color-mix(in srgb,var(--compact-love-primary) 30%,#071624);box-shadow:inset 3px 0 var(--compact-love-secondary)}
 .card-love-teams{display:flex;flex-wrap:wrap;gap:6px;padding:6px 8px}
 .love-team-button{min-height:36px;padding:4px 9px;border:1px solid #496b87;border-radius:999px;background:#0b2133;color:#fff;font:inherit;font-size:12px;font-weight:750;cursor:pointer}
-.card-research-actions{display:inline-flex;align-items:center;flex-wrap:wrap;justify-content:flex-end;gap:6px;margin-inline-start:auto;max-width:100%}
-.trivia-links{display:inline-flex;align-items:stretch;white-space:nowrap}
-.matchup-history,.matchup-trivia,.trivia-fallback{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:36px;box-sizing:border-box;padding:4px 9px;border:1px solid #e2b64b;border-radius:999px;background:#cba13c;color:#071927;font:inherit;font-size:12px;font-weight:850;text-decoration:none;white-space:nowrap}
-.matchup-trivia,.trivia-fallback{border-color:#4299d6;background:#126db0;color:#fff}
-.matchup-trivia{border-start-end-radius:0;border-end-end-radius:0;padding-inline:8px}
-.trivia-fallback{border-start-start-radius:0;border-end-start-radius:0;min-width:30px;padding:4px 6px;font-size:18px;border-inline-start:1px solid #ffffff66}
-.matchup-history:focus-visible,.matchup-trivia:focus-visible,.trivia-fallback:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.matchup-history,.matchup-trivia{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:36px;box-sizing:border-box;padding:4px 9px;border:1px solid #e2b64b;border-radius:999px;background:#cba13c;color:#071927;font:inherit;font-size:12px;font-weight:850;text-decoration:none;white-space:nowrap}
+.matchup-history{margin-inline-start:auto}
+.matchup-trivia{border-color:#4299d6;background:#126db0;color:#fff}
+.matchup-history:focus-visible,.matchup-trivia:focus-visible{outline:2px solid #fff;outline-offset:2px}
+@media(max-width:400px){.card-love-teams{gap:4px;padding-inline:6px}.card-love-teams :is(.love-team-button,.matchup-history,.matchup-trivia){padding-inline:7px}}
 .love-team-button[aria-pressed="true"]{border-color:#ff92a9;color:#ffb7c7}
 .app .date-row{grid-template-columns:46px minmax(0,1fr) 46px}
 .date-row .date-label{min-height:44px;background:transparent;border:0;color:inherit;cursor:pointer}
@@ -1372,6 +1370,12 @@ body:has(#gamesList .whats-section .games) #status.schedule-loading{display:none
         <select id="whatsOnSort" class="schedule-view-setting">
           <option value="time">Start time</option>
           <option value="sport">Sport</option>
+        </select>
+      </label>
+      <label class="settings-copy">Trivia search
+        <select id="triviaSearchSetting" class="schedule-view-setting">
+          <option value="ai">Google AI Mode</option>
+          <option value="web">Standard Google search</option>
         </select>
       </label>
       <label class="profile-toggle-row"><span><strong>Smart Season Mode</strong><small>Hide confirmed off-season sports. Turn off to show all enabled tabs.</small></span><span class="switch"><input id="smartSeasonSetting" type="checkbox"><span class="slider"></span></span></label>
@@ -3670,6 +3674,23 @@ layoutSetting.addEventListener("change",()=>{
 desktopLayoutQuery.addEventListener("change",applyScheduleLayout);
 applyScheduleLayout();
 
+const triviaSearchSetting=document.getElementById("triviaSearchSetting");
+let triviaSearchMode=localStorage.getItem("wtg-trivia-search")==="web"?"web":"ai";
+triviaSearchSetting.value=triviaSearchMode;
+triviaSearchSetting.addEventListener("change",()=>{
+  triviaSearchMode=triviaSearchSetting.value==="web"?"web":"ai";
+  localStorage.setItem("wtg-trivia-search",triviaSearchMode);
+  // Update the existing links in place; do not reload the schedule or close cards.
+  for(const link of document.querySelectorAll(".matchup-trivia")){
+    if(link.dataset.triviaMode===triviaSearchMode)continue;
+    const previous=link.getAttribute("href");
+    link.setAttribute("href",link.dataset.alternateUrl);
+    link.dataset.alternateUrl=previous;
+    link.dataset.triviaMode=triviaSearchMode;
+    link.setAttribute("aria-label",triviaLinkLabel(triviaSearchMode==="ai"));
+  }
+});
+
 const whatsOnViewSetting=document.getElementById("whatsOnView");
 whatsOnViewSetting.value=whatsOnView;
 whatsOnViewSetting.addEventListener("change",()=>{
@@ -4360,8 +4381,11 @@ function matchupTriviaUrl(game,ai=true){
     [subject,context,"multiple choice trivia questions and answers"].filter(Boolean).join(" ");
   return `https://www.google.com/search?${ai?"udm=50&":""}q=${encodeURIComponent(query)}`;
 }
-function renderTriviaLinks(game){
-  return `<span class="trivia-links"><a class="matchup-trivia" href="${escapeHtml(matchupTriviaUrl(game))}" target="_blank" rel="noopener noreferrer" aria-label="Trivia (opens Google AI Mode in a new tab)"><span aria-hidden="true">💡</span> TRIVIA</a><a class="trivia-fallback" href="${escapeHtml(matchupTriviaUrl(game,false))}" target="_blank" rel="noopener noreferrer" title="Standard Google trivia search" aria-label="Standard Google trivia search (opens in a new tab)"><span aria-hidden="true">⌕</span></a></span>`;
+function triviaLinkLabel(ai){
+  return ai?"Trivia (opens Google AI Mode in a new tab)":"Trivia (opens standard Google search in a new tab)";
+}
+function renderTriviaLinks(game,ai=triviaSearchMode==="ai"){
+  return `<a class="matchup-trivia" href="${escapeHtml(matchupTriviaUrl(game,ai))}" data-trivia-mode="${ai?"ai":"web"}" data-alternate-url="${escapeHtml(matchupTriviaUrl(game,!ai))}" target="_blank" rel="noopener noreferrer" aria-label="${triviaLinkLabel(ai)}"><span aria-hidden="true">💡</span> TRIVIA</a>`;
 }
 function renderGame(game,conflictKeys,hideEspnPlus=false){
   const d=getViewingSourceDisplay(game,conflictKeys,hideEspnPlus),favorite=isFavorite(game),gameKey=encodeURIComponent(gameIdentityKey(game));
@@ -4413,7 +4437,7 @@ function renderGame(game,conflictKeys,hideEspnPlus=false){
       <div class="directv-channel" data-long-source="${String(d.channel||'').length>12 || /[A-Za-z].*[A-Za-z].*[A-Za-z]/.test(String(d.channel||'')) ? 'true' : 'false'}">${d.channel}</div>
       <div class="directv-note">${d.note}</div>
     </div>
-    <div class="card-love-teams">${hasTeams?renderLoveTeamButtons(game):""}<span class="card-research-actions">${renderHistoryLink(game)}${renderTriviaLinks(game)}</span></div>
+    <div class="card-love-teams">${hasTeams?renderLoveTeamButtons(game):""}${renderTriviaLinks(game)}${renderHistoryLink(game)}</div>
     <div class="game-card-footer">
       <span class="game-sport">${sportLine}</span>
       ${venue?`<div class="game-venue"><span class="venue-glyph">◉</span>${escapeHtml(venue)}</div>`:""}
