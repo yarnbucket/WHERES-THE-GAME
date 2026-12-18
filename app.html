@@ -1131,6 +1131,14 @@ body:has(#gamesList .whats-section .games) #status.schedule-loading{display:none
 .matchup-trivia{border-color:#4299d6;background:#126db0;color:#fff}
 .matchup-history:focus-visible,.matchup-trivia:focus-visible{outline:2px solid #fff;outline-offset:2px}
 @media(max-width:400px){.card-love-teams{flex-wrap:nowrap;gap:3px;padding-inline:5px}.card-love-teams .love-team-button{min-width:0;flex:0 1 auto;padding-inline:5px;overflow-wrap:anywhere;white-space:normal}.card-love-teams :is(.matchup-history,.matchup-trivia){flex-shrink:0;padding-inline:5px;gap:2px}.card-love-teams .matchup-history span:last-child{display:none}}
+.compact-game-details{border-top:1px solid #294e69;min-width:0}
+.compact-game-details .compact-additional-network,.compact-game-details .compact-additional-meta{padding:6px 8px;min-width:0;overflow-wrap:anywhere;line-height:1.35;font-size:12px}
+.compact-game-details .compact-additional-network{font-weight:750;color:#e5f4ff}
+.compact-game-details .compact-additional-meta{color:#adcadb;padding-top:3px}
+.compact-game-details .card-love-teams{border-top:1px solid #294e69;gap:5px;padding:5px 7px}
+.compact-game-details .love-team-button{flex:1 1 0;white-space:nowrap;text-align:center;padding-inline:5px}
+.compact-game-details :is(.matchup-trivia,.matchup-history){min-height:36px}
+@media(max-width:400px){.compact-game-details .card-love-teams{gap:3px;padding-inline:5px}.compact-game-details :is(.love-team-button,.matchup-trivia,.matchup-history){font-size:11px;padding-inline:5px}}
 .love-team-button[aria-pressed="true"]{border-color:#ff92a9;color:#ffb7c7}
 .app .date-row{grid-template-columns:46px minmax(0,1fr) 46px}
 .date-row .date-label{min-height:44px;background:transparent;border:0;color:inherit;cursor:pointer}
@@ -3797,6 +3805,60 @@ function compactGolfTitle(game){
   return `<span class="compact-golf-title" title="${escapeHtml(fullName)}">${escapeHtml(title)}${game.league?`<small>${escapeHtml(game.league)}</small>`:""}</span>`;
 }
 
+// Compact rows already display time, teams, logos, score and the primary channel.
+// The disclosure adds only viewing options, competition details and actions.
+function compactViewingDetails(game,source,channel,numbers,hideEspnPlus=false){
+  const primary=String(numbers[0]||channel||"").trim();
+  const items=[];
+  const normalize=value=>String(value||"").toLowerCase().replace(/apple tv\s*(?:\+|plus\b)/g,"apple tv").replace(/(?:amazon prime(?: video)?|prime video)/g,"prime").replace(/[^a-z0-9+]+/g," ").trim();
+  const split=value=>String(value||"").split(/\s*[•·,]\s*/).map(x=>x.trim()).filter(Boolean);
+  const add=value=>{
+    const text=String(value||"").replace(/^Also:\s*/i,"").trim();
+    const key=normalize(text);
+    if(!key||key===normalize(primary)||items.some(item=>normalize(item)===key))return;
+    if(hideEspnPlus&&/^espn\s*(?:\+|plus)$/i.test(text))return;
+    items.push(text);
+  };
+  const noteParts=split(source.note);
+  const note=noteParts.shift()||"";
+  if(numbers.length>1){
+    const feeds=note.split(/\s+\/\s+/).map(value=>value.trim());
+    add(feeds[0]);
+    numbers.slice(1).forEach((number,index)=>add("CH "+number+(feeds[index+1]?" · "+feeds[index+1]:"")));
+  }else if(!/^(?:Verified streaming source|Direct stream)$/i.test(note))add(note);
+  for(const value of noteParts)add(value);
+  const raw=hideEspnPlus?withoutEspnPlus(game.broadcast||game.network||""):(game.broadcast||game.network||"");
+  for(const value of split(raw).flatMap(part=>part.split(/\s+\/\s+/))){
+    const key=normalize(value);
+    if(key&&![primary,...items].some(item=>(" "+normalize(item)+" ").includes(" "+key+" ")))add(value);
+  }
+  for(const stream of source.streams||[]){
+    const key=normalize(stream);
+    if(![primary,...items].some(item=>(" "+normalize(item)+" ").includes(" "+key+" ")))add(stream);
+  }
+  return items;
+}
+function renderCompactDetails(game,source,channel,numbers,hideEspnPlus=false){
+  const {context,pair}=matchupSearchContext(game);
+  const key=escapeHtml(encodeURIComponent(gameIdentityKey(game)));
+  const viewing=compactViewingDetails(game,source,channel,numbers,hideEspnPlus);
+  const golf=game._sportKey==="golf"||game.sport==="Golf";
+  const sport=golf?"Golf":context;
+  const ranks=pair?["away","home"].map(side=>{
+    const rank=teamRank(game,side);
+    return rank?(side==="away"?"Away":"Home")+" #"+rank:"";
+  }).filter(Boolean):[];
+  const affinity=profileAffinity(game),prefs=getActiveProfile().notifications||{};
+  const confirmed=Boolean((game.broadcast||game.network||"").trim())&&!/unavailable|tbd|not assigned/i.test(`${game.broadcast||game.network||""} ${source.channel||""}`);
+  const rivalry=prefs.enabled&&affinity.love&&affinity.hate&&prefs.rivalryAlerts&&(!prefs.confirmedViewingOnly||confirmed);
+  const meta=[sport,game.venue,...ranks,affinity.hate?"HATE":"",rivalry?"RIVALRY":""].filter(Boolean);
+  return `<div class="compact-game-details" data-game-key="${key}">
+    ${viewing.length?`<div class="compact-additional-network">${viewing.map(escapeHtml).join(" · ")}</div>`:""}
+    ${meta.length?`<div class="compact-additional-meta">${meta.map(escapeHtml).join(" · ")}</div>`:""}
+    <div class="card-love-teams">${pair&&!golf?renderLoveTeamButtons(game,true):""}${renderTriviaLinks(game)}${renderHistoryLink(game)}</div>
+  </div>`;
+}
+
 function renderCompactGame(game,conflicts,openGames,hideEspnPlus=false){
   const key=escapeHtml(encodeURIComponent(gameIdentityKey(game)));
   const live=isLiveGame(game)&&!isCompletedGame(game);
@@ -3823,7 +3885,7 @@ function renderCompactGame(game,conflicts,openGames,hideEspnPlus=false){
       <span class="compact-matchup">${sportBadge(game._sportKey,sport,true,game)}${matchup}</span>
       <span class="compact-channel" title="${escapeHtml(source.channelCaption?source.note:(game.broadcast||game.network||source.label))}">${channelText}${source.channelCaption?`<small class="compact-channel-caption">${escapeHtml(source.channelCaption)}</small>`:""}</span>
     </summary>
-    ${renderGame(game,conflicts,hideEspnPlus)}
+    ${renderCompactDetails(game,source,channel,numbers,hideEspnPlus)}
   </details>`;
 }
 
@@ -4335,13 +4397,13 @@ function liveScore(value){
   const score=value?.displayValue??value?.value??value;
   return /^(?:\d+(?:\.\d+)?)$/.test(String(score??"").trim())?String(score).trim():"";
 }
-function renderLoveTeamButtons(game){
+function renderLoveTeamButtons(game,sideLabels=false){
   const loved=(getActiveProfile().loveTeams||[]).map(normalizeTeamName);
   return ["away","home"].map(side=>{
     const name=game[side];
     if(!name||name==="Away"||name==="Home")return "";
     const active=loved.includes(normalizeTeamName(name));
-    return `<button type="button" class="love-team-button" data-love-side="${side}" aria-label="LOVE ${escapeHtml(name)}" aria-pressed="${active}"><span aria-hidden="true">${active?"♥":"♡"}</span> ${escapeHtml(shortTeamName(game,side))}</button>`;
+    return `<button type="button" class="love-team-button" data-love-side="${side}" aria-label="LOVE ${escapeHtml(name)}" aria-pressed="${active}"><span aria-hidden="true">${active?"♥":"♡"}</span> ${escapeHtml(sideLabels?(side==="away"?"Away":"Home"):shortTeamName(game,side))}</button>`;
   }).join("");
 }
 // Use existing event metadata; the external search runs only on a user click.
@@ -5020,7 +5082,7 @@ document.getElementById("todayBtn").addEventListener("click",()=>selectScheduleD
 gamesList.addEventListener("click",event=>{
   const loveButton=event.target.closest("[data-love-side]");
   if(loveButton){
-    const card=loveButton.closest(".game-card");
+    const card=loveButton.closest(".game-card,.compact-game-details");
     const key=decodeURIComponent(card?.dataset.gameKey||"");
     const game=currentGames.find(item=>gameIdentityKey(item)===key);
     const side=loveButton.dataset.loveSide;
@@ -5030,7 +5092,7 @@ gamesList.addEventListener("click",event=>{
     const redraw=()=>{
       currentGames=currentGames.filter(profileAllowsGame);
       rerenderSchedule();
-      const next=Array.from(gamesList.querySelectorAll(".game-card")).find(item=>item.dataset.gameKey===card.dataset.gameKey);
+      const next=Array.from(gamesList.querySelectorAll(".game-card,.compact-game-details")).find(item=>item.dataset.gameKey===card.dataset.gameKey);
       next?.querySelector(`[data-love-side="${side}"]`)?.focus({preventScroll:true});
     };
     if(scheduleView==="week")loadLoveWeek();
@@ -5049,7 +5111,7 @@ gamesList.addEventListener("click",event=>{
   // Preserve normal behavior for links/buttons inside a card.
   if(event.target.closest("a,button,input,select,textarea"))return;
 
-  const card=event.target.closest(".game-card");
+  const card=event.target.closest(".game-card,.compact-game-details");
   if(!card)return;
   const key=decodeURIComponent(card.dataset.gameKey||"");
   const game=currentGames.find(item=>gameIdentityKey(item)===key);
