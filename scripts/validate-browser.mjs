@@ -529,7 +529,7 @@ async function checkStartupRequestQueue() {
     await page.locator("#nextDay").click();
     await page.waitForFunction(()=>document.querySelector('button[data-sport="nba"] .sport-tab-count')?.textContent==="–"&&document.querySelector('button[data-sport="nfl"] .sport-tab-count')?.textContent==="2");
     assert.equal(await page.locator('button[data-sport="whats-on"] .sport-tab-count').textContent(),"2+");
-    console.log("WTG DAILY TAB TOTALS PASS: completed and scheduled games counted; empty feed zero; new day resets counts; header time hidden; tab node stable.");
+    console.log("WTG DAILY TAB TOTALS PASS: completed and scheduled games counted; empty feed zero; uncached day starts unknown; header time hidden; tab node stable.");
     // Selected date is the 18th, not the fixture clock's 17th.
     // Seed the cache through the same function the normal daily loader uses.
     await page.evaluate(()=>{
@@ -579,6 +579,77 @@ async function checkStartupRequestQueue() {
   }
 }
 
+// Validate saved counts while the backend is waking/failing and navigate a cached future date.
+async function checkDailyCountRecovery(){
+  const context=await browser.newContext({viewport:{width:412,height:915},serviceWorkers:"block"});
+  const page=await context.newPage();
+  const fixtureTime=new Date("2026-12-17T14:00:00Z"),today="20261217",tomorrow="20261218";
+  await page.clock.setFixedTime(fixtureTime);
+  await page.addInitScript(()=>localStorage.setItem("wtg-visible-sports-v1",JSON.stringify(["nfl","ncaaf","nba"])));
+  const cors={"access-control-allow-origin":new URL(FRONTEND).origin};
+  let releaseHealth,releaseFuture,snapshotRequests=0;
+  const health=new Promise(resolve=>{releaseHealth=resolve});
+  const future=new Promise(resolve=>{releaseFuture=resolve});
+  const game=(sport,id,day,status="Scheduled")=>({id,_sportKey:sport,sport:sport.toUpperCase(),name:"Giants vs Cowboys",away:"New York Giants",home:"Dallas Cowboys",startTime:day.replace(/^(\d{4})(\d{2})(\d{2})$/,"$1-$2-$3")+"T23:00:00Z",status,network:"ESPN",broadcast:"ESPN",directv:[],streaming:[],sources:[]});
+  const saved={updatedAt:"2026-12-17T13:00:00Z",days:{
+    [today]:{nfl:[game("nfl","saved-nfl",today)],ncaaf:[game("ncaaf","saved-college",today)]},
+    [tomorrow]:{nfl:[game("nfl","future1",tomorrow),game("nfl","future2",tomorrow)],ncaaf:[]}
+  }};
+  const tab=sport=>page.locator('button[data-sport="'+sport+'"] .sport-tab-count');
+  const count=async(sport,value)=>page.waitForFunction(({sport,value})=>document.querySelector('button[data-sport="'+sport+'"] .sport-tab-count')?.textContent===value,{sport,value},{timeout:15000});
+  try{
+    if(process.env.GITHUB_EVENT_NAME==="pull_request"){
+      const candidate=readFileSync(new URL("../app.html",import.meta.url),"utf8");
+      await context.route(url=>url.origin===new URL(FRONTEND).origin&&url.pathname===new URL("app.html",FRONTEND).pathname,
+        route=>route.fulfill({status:200,contentType:"text/html; charset=utf-8",body:candidate}));
+    }
+    await context.route(url=>url.origin==="https://raw.githubusercontent.com"&&url.pathname.endsWith("/schedule-snapshot.json"),route=>{
+      snapshotRequests++;
+      return route.fulfill({status:200,contentType:"application/json",headers:cors,body:JSON.stringify(saved)});
+    });
+    await context.route(url=>url.origin===BACKEND&&["/health","/resolve"].includes(url.pathname),async route=>{
+      const url=new URL(route.request().url());
+      if(url.pathname==="/health"){await health;return route.fulfill({status:200,contentType:"application/json",headers:cors,body:JSON.stringify({status:"ok",serverTime:fixtureTime.toISOString()})})}
+      const sport=url.searchParams.get("sport"),date=url.searchParams.get("date");
+      if(sport==="ncaaf")return route.fulfill({status:429,headers:cors,body:"temporarily unavailable"});
+      if(sport==="nfl"&&date===tomorrow)await future;
+      const games=sport==="nfl"&&date===tomorrow?[game("nfl","future1",date),game("nfl","future2",date),game("nfl","future3",date)]:[];
+      return route.fulfill({status:200,contentType:"application/json",headers:cors,body:JSON.stringify({status:"ok",sport,date,count:games.length,games})});
+    });
+    await page.goto(`${FRONTEND}?countRecovery=${Date.now()}`,{waitUntil:"domcontentloaded",timeout:60000});
+    await count("whats-on","2+");
+    assert.equal(await tab("nfl").textContent(),"1");
+    assert.equal(await tab("ncaaf").textContent(),"1");
+    assert.equal(await tab("nba").textContent(),"–");
+    assert.equal(await tab("nfl").getAttribute("data-count-freshness"),"saved");
+    assert.ok(await page.locator("#gamesList .compact-game").count()>0,"Saved cards should be visible while health is pending");
+    releaseHealth();
+    await count("nfl","0");
+    await count("nba","0");
+    await page.waitForFunction(()=>document.querySelector('button[data-sport="ncaaf"] .sport-tab-count')?.dataset.countFreshness==="last-known");
+    assert.equal(await tab("ncaaf").textContent(),"1","A failed request must not erase the saved count");
+    assert.equal(await tab("whats-on").textContent(),"1");
+    await page.locator('button[data-sport="nfl"]').click();
+    await count("nfl","0");
+    await page.locator("#nextDay").click();
+    await count("nfl","2");
+    assert.equal(await tab("ncaaf").textContent(),"0");
+    assert.equal(await tab("nba").textContent(),"–");
+    assert.equal(await tab("whats-on").textContent(),"2+");
+    releaseFuture();
+    await count("nfl","3");
+    assert.equal(await tab("nfl").getAttribute("data-count-freshness"),"live");
+    await page.locator("#prevDay").click();
+    await count("nfl","0");
+    assert.equal(await tab("ncaaf").textContent(),"1");
+    assert.equal(await tab("nba").textContent(),"0");
+    assert.equal(snapshotRequests,1,"Future date count recovery must reuse the downloaded snapshot");
+    console.log("WTG COUNT RECOVERY PASS: saved cards and badges before health, failure retention, live zero, future date cache, live replacement, and date return without another snapshot request.");
+  }finally{
+    releaseHealth();releaseFuture();await context.close();
+  }
+}
+
 const stream = { source: "Paramount+", service: "Paramount+", type: "streaming" };
 const fixture = {
   status: "ok", sport: "rugby", date: TEST_DATE, count: 1,
@@ -597,6 +668,7 @@ try {
   await checkBrowser();
   await checkScheduleReconciliation();
   await checkStartupRequestQueue();
+  await checkDailyCountRecovery();
 } catch (error) {
   console.error("WTG BROWSER VALIDATION FAILED:", error);
   process.exitCode = 1;
