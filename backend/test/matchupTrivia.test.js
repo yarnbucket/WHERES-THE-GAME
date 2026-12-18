@@ -192,3 +192,54 @@ test("Hold is canceled by movement and release; only a completed activation open
   assert.equal(suppressed,1);
   assert.ok(canceled>=3);
 });
+
+test("Individual categories cover every configured sport without matchup-only topics",()=>{
+  for(const sport of vm.runInContext("SPORT_CATALOG",h)){
+    const meta=h.triviaMenuContext({_sportKey:sport.id,away:"Alpha Team",home:"Beta Team"});
+    const topics=Array.from(h.triviaTeamTopics(meta),entry=>entry[1]);
+    assert.ok(topics.length>=7,sport.id);
+    assert.equal(new Set(topics).size,topics.length,sport.id);
+    assert.ok(topics.includes("records and milestones"),sport.id);
+    assert.ok(!topics.some(topic=>/head-to-head|both teams|matchup history/.test(topic)),sport.id);
+    const first=h.chooseTeamTriviaCategory(meta,"",()=>0);
+    const second=h.chooseTeamTriviaCategory(meta,first,()=>0);
+    assert.notEqual(first,second,sport.id);
+    for(const ai of [false,true])for(const side of meta.sides){
+      const target=new URL(h.triviaCategoryUrl(h.triviaSubjectUrl(side.name,meta.context,ai),first));
+      assert.equal(target.searchParams.get("udm"),ai?"50":null);
+      assert.ok(target.searchParams.get("q").includes(side.name));
+      assert.ok(target.searchParams.get("q").includes(first));
+      assert.ok(!target.searchParams.get("q").includes(meta.sides.find(s=>s!==side).name));
+    }
+  }
+});
+test("Specific team topics reflect league, college program, and individual competitor",()=>{
+  const topics=sport=>Array.from(h.triviaTeamTopics({sport}),item=>item[1]);
+  assert.ok(topics("nhl").includes("Stanley Cup championships"));
+  assert.ok(topics("nfl").includes("Super Bowl history"));
+  assert.ok(topics("mlb").includes("World Series history"));
+  assert.ok(topics("ncaaw").includes("program history"));
+  assert.ok(topics("ncaaw").includes("coaches and recruiting"));
+  assert.ok(topics("soccer").includes("transfers and coaches"));
+  assert.ok(topics("racing").includes("drivers and circuits"));
+  assert.ok(topics("tennis").includes("career history"));
+  assert.ok(!topics("tennis").includes("trades and draft picks"));
+});
+test("Team hold dispatches to submenu and suppresses the subsequent click",()=>{
+  let callback,teamOpened=0,matchOpened=0;
+  const ctx=vm.createContext({setTimeout(fn){callback=fn;return 1},clearTimeout(){callback=null}});
+  vm.runInContext(html.slice(html.indexOf("let triviaHold=null"),html.indexOf("function triviaLinkLabel(")),ctx);
+  ctx.openTriviaMenu=()=>matchOpened++;
+  ctx.openTeamTriviaMenu=()=>teamOpened++;
+  const link={isConnected:true,dataset:{triviaSide:"1"}},event={button:0,isPrimary:true,pointerId:1,clientX:20,clientY:20,target:{closest:()=>link}};
+  ctx.startTriviaHold(event);
+  ctx.moveTriviaHold({...event,clientY:44});
+  assert.equal(callback,null);
+  ctx.startTriviaHold(event);callback();
+  assert.equal(teamOpened,1);assert.equal(matchOpened,0);
+  let suppressed=0;
+  ctx.handleTriviaActivation({type:"click",detail:1,preventDefault(){suppressed++},stopImmediatePropagation(){}});
+  assert.equal(suppressed,1);
+  ctx.handleTriviaKey({...event,key:"ArrowDown",preventDefault(){}});
+  assert.equal(teamOpened,2);
+});
