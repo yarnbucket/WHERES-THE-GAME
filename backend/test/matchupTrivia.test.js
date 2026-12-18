@@ -140,3 +140,55 @@ test("Rendering does not select random categories; only trivia activation does",
   h.handleTriviaActivation({type:"click",target:{closest:()=>link}});
   assert.notEqual(link.dataset.triviaCategory,before);
 });
+
+test("Category menus cover every sport, distinguish standalone events and safely reuse existing competitor logos",()=>{
+  for(const sport of vm.runInContext("SPORT_CATALOG",h)){
+    const event=h.triviaMenuContext({_sportKey:sport.id,name:"Example event"});
+    assert.equal(event.subject,"Example event",sport.id);
+    assert.equal(event.sides.length,0,sport.id);
+    const topics=Array.from(h.triviaMenuTopics(event),entry=>entry[0]);
+    assert.ok(topics.includes("Event history"),sport.id);
+    assert.ok(!topics.includes("Players on both teams"),sport.id);
+    const matchup=h.triviaMenuContext({_sportKey:sport.id,away:"Alpha",home:"Beta"});
+    assert.equal(matchup.sides.length,2,sport.id);
+    assert.ok(Array.from(h.triviaMenuTopics(matchup),entry=>entry[0]).includes("Matchup history"),sport.id);
+  }
+  const game={_sportKey:"nhl",away:"Seattle Kraken",home:"Pittsburgh Penguins",awayLogo:"https://a.espncdn.com/i/team.png",homeLogo:"https://untrusted.example/logo.png"};
+  const meta=h.triviaMenuContext(game);
+  assert.equal(meta.sides[0].logo,game.awayLogo);
+  assert.equal(meta.sides[1].logo,"");
+  for(const ai of [false,true]){
+    const target=new URL(h.triviaSubjectUrl(meta.sides[0].name,meta.context,ai));
+    assert.equal(target.searchParams.get("udm"),ai?"50":null);
+    assert.match(target.searchParams.get("q"),/Seattle Kraken.*NHL/);
+    assert.doesNotMatch(target.searchParams.get("q"),/Penguins/);
+  }
+  const tennis=h.triviaMenuContext({_sportKey:"tennis",league:"WTA",away:"Iga Świątek",home:"Coco Gauff"});
+  assert.ok(!Array.from(h.triviaMenuTopics(tennis),entry=>entry[0]).includes("Players on both teams"));
+  const race=h.triviaMenuContext({_sportKey:"racing",series:"Formula 1",name:"British Grand Prix"});
+  assert.equal(race.sides.length,0);
+  assert.ok(Array.from(h.triviaMenuTopics(race),entry=>entry[0]).includes("Drivers and circuits"));
+  assert.equal(h.triviaMenuContext({_sportKey:"nhl",away:"TBD",home:"Penguins"}).sides.length,0);
+});
+
+test("Hold is canceled by movement and release; only a completed activation opens a menu",()=>{
+  let callback,opened=0,canceled=0;
+  const ctx=vm.createContext({setTimeout(fn,delay){assert.equal(delay,500);callback=fn;return 1},clearTimeout(){callback=null;canceled++}});
+  const source=html.slice(html.indexOf("let triviaHold=null"),html.indexOf("function triviaLinkLabel("));
+  vm.runInContext(source,ctx);
+  ctx.openTriviaMenu=()=>opened++;
+  const link={isConnected:true},event={button:0,isPrimary:true,pointerId:1,clientX:20,clientY:20,target:{closest:()=>link}};
+  ctx.startTriviaHold(event);
+  ctx.moveTriviaHold({...event,clientY:45});
+  assert.equal(callback,null);
+  ctx.startTriviaHold(event);
+  ctx.cancelTriviaHold();
+  assert.equal(callback,null);
+  ctx.startTriviaHold(event);
+  callback();
+  assert.equal(opened,1);
+  let suppressed=0;
+  ctx.handleTriviaActivation({type:"click",detail:1,preventDefault(){suppressed++},stopImmediatePropagation(){}});
+  assert.equal(suppressed,1);
+  assert.ok(canceled>=3);
+});

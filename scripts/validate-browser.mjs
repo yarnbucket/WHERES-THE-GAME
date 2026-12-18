@@ -282,6 +282,56 @@ async function checkScheduleReconciliation() {
       });
       assert.equal(restored.href,aiTrivia.alternate);
       assert.equal(restored.mode,"web");
+      const triviaLink=page.locator(".compact-game[open] .matchup-trivia");
+      const dialog=page.locator("#triviaDialog");
+      let unexpectedPopup=0;
+      const countPopup=()=>unexpectedPopup++;
+      page.on("popup",countPopup);
+      await triviaLink.click({delay:650});
+      await dialog.waitFor({state:"visible"});
+      assert.equal(unexpectedPopup,0,"Long press must not open Google");
+      assert.equal(await dialog.locator(".trivia-team").count(),2);
+      assert.match(await dialog.innerText(),/New York Knicks trivia/);
+      assert.match(await dialog.innerText(),/Boston Celtics trivia/);
+      assert.match(await dialog.innerText(),/Players on both teams/);
+      assert.equal(await page.locator(".compact-game[open]").count(),1);
+      const sheetBounds=await dialog.boundingBox();
+      assert.ok(sheetBounds.width<=viewport.width&&sheetBounds.y>=0&&sheetBounds.y+sheetBounds.height<=viewport.height+1);
+      page.off("popup",countPopup);
+      const [teamPopup]=await Promise.all([page.waitForEvent("popup"),dialog.locator(".trivia-team").first().click()]);
+      await teamPopup.waitForLoadState("domcontentloaded");
+      const teamQuery=new URL(teamPopup.url()).searchParams.get("q");
+      assert.match(teamQuery,/New York Knicks.*NBA/);
+      assert.doesNotMatch(teamQuery,/Boston Celtics/);
+      await teamPopup.close();
+      await dialog.waitFor({state:"hidden"});
+      await triviaLink.click({button:"right"});
+      await dialog.waitFor({state:"visible"});
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({state:"hidden"});
+      await triviaLink.focus();
+      await page.keyboard.press("ArrowDown");
+      await dialog.waitFor({state:"visible"});
+      await dialog.locator("#triviaClose").click();
+      await dialog.waitFor({state:"hidden"});
+      assert.equal(await page.locator(".compact-game[open]").count(),1);
+      await page.evaluate(()=>{
+        triviaSearchSetting.value="ai";
+        triviaSearchSetting.dispatchEvent(new Event("change"));
+      });
+      await triviaLink.focus();
+      await page.keyboard.press("ArrowDown");
+      await dialog.waitFor({state:"visible"});
+      const aiTeam=new URL(await dialog.locator(".trivia-team").last().getAttribute("href"));
+      assert.equal(aiTeam.searchParams.get("udm"),"50");
+      assert.match(aiTeam.searchParams.get("q"),/Boston Celtics/);
+      assert.doesNotMatch(aiTeam.searchParams.get("q"),/New York Knicks/);
+      await page.keyboard.press("Escape");
+      await page.evaluate(()=>{
+        triviaSearchSetting.value="web";
+        triviaSearchSetting.dispatchEvent(new Event("change"));
+      });
+      console.log(`WTG TRIVIA SELECTOR PASS: ${viewport.width}px, hold, team links, right click, keyboard, mode, and expanded card preserved.`);
       console.log(`WTG SMART TRIVIA PASS: ${viewport.width}px, random non-repeating categories, standard search default, optional AI Mode, far-right History and stable card.`);
 
       // A saved snapshot is diagnostic information, not a permanent spacer.
