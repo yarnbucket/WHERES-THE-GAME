@@ -53,3 +53,20 @@ test("All sport tabs support on-demand trivia without storage or network access"
   const sports=vm.runInContext("SPORT_CATALOG",h);
   for(const sport of sports)assert.ok(url({_sportKey:sport.id,name:"Example event"}).includes("Example event"),sport.id);
 });
+
+
+test("The single Trivia button supports both search destinations without a visible fallback control",()=>{
+  const game={_sportKey:"nhl",away:"Los Angeles Kings",home:"Pittsburgh Penguins"};
+  for(const ai of [true,false]){
+    const markup=h.renderTriviaLinks(game,ai);
+    assert.equal((markup.match(/<a\b/g)||[]).length,1);
+    assert.match(markup,/class="matchup-trivia"/);
+    assert.doesNotMatch(markup,/class="trivia-fallback"/);
+    const href=markup.match(/ href="([^"]*)"/)[1].replaceAll("&amp;","&");
+    const alt=markup.match(/ data-alternate-url="([^"]*)"/)[1].replaceAll("&amp;","&");
+    assert.equal(new URL(href).searchParams.get("udm"),ai?"50":null);
+    assert.equal(new URL(alt).searchParams.get("udm"),ai?null:"50");
+    assert.ok(href.includes("Los%20Angeles%20Kings"));
+    assert.ok(alt.includes("Pittsburgh%20Penguins"));
+  }
+});
