@@ -1130,7 +1130,7 @@ body:has(#gamesList .whats-section .games) #status.schedule-loading{display:none
 .matchup-history{margin-inline-start:auto}
 .matchup-trivia{border-color:#4299d6;background:#126db0;color:#fff}
 .matchup-history:focus-visible,.matchup-trivia:focus-visible{outline:2px solid #fff;outline-offset:2px}
-@media(max-width:400px){.card-love-teams{gap:4px;padding-inline:6px}.card-love-teams :is(.love-team-button,.matchup-history,.matchup-trivia){padding-inline:7px}}
+@media(max-width:400px){.card-love-teams{flex-wrap:nowrap;gap:3px;padding-inline:5px}.card-love-teams .love-team-button{min-width:0;flex:0 1 auto;padding-inline:5px;overflow-wrap:anywhere;white-space:normal}.card-love-teams :is(.matchup-history,.matchup-trivia){flex-shrink:0;padding-inline:5px;gap:2px}.card-love-teams .matchup-history span:last-child{display:none}}
 .love-team-button[aria-pressed="true"]{border-color:#ff92a9;color:#ffb7c7}
 .app .date-row{grid-template-columns:46px minmax(0,1fr) 46px}
 .date-row .date-label{min-height:44px;background:transparent;border:0;color:inherit;cursor:pointer}
