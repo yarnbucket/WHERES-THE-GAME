@@ -129,7 +129,7 @@ async function checkScheduleReconciliation() {
         const logo=first.querySelector("img.team-logo");
         first.open=true;
         logo.style.visibility="visible";
-        const geometry=row=>Object.fromEntries(["summary",".compact-time",".compact-matchup",".compact-channel",".card-top",".game-time",".game-network",".favorite"].map(selector=>{
+        const geometry=row=>Object.fromEntries(["summary",".compact-time",".compact-matchup",".compact-channel",".compact-game-details",".compact-additional-network",".card-love-teams"].map(selector=>{
           const box=row.querySelector(selector).getBoundingClientRect();
           return [selector,{x:box.x,width:box.width,height:box.height}];
         }));
@@ -141,8 +141,7 @@ async function checkScheduleReconciliation() {
         const updated=after.find(row=>row.dataset.compactGame.includes("phase2-a"));
         const afterGeometry=geometry(updated);
         const scoreText=updated.querySelector(".compact-time").textContent;
-        const cardTopChildCount=updated.querySelector(".card-top").children.length;
-        const marker=updated.querySelector(".game-time .game-live-badge");
+        const marker=updated.querySelector(".compact-time b");
         // Stress the widest ordinary basketball score without increasing the row size.
         currentGames=[{...next[0],status:"Second Half",awayScore:128,homeScore:117},next[1]];
         renderWhatsOn(currentGames);
@@ -152,10 +151,10 @@ async function checkScheduleReconciliation() {
         const scoreFits=scoreEl.scrollWidth<=scoreEl.clientWidth+1;
         // The LIVE text lives inside the time slot; nothing is inserted into the header grid.
         const sameGeometry=(from,to)=>Object.entries(from).every(([key,value])=>
-          ["x","width",...(key==="summary"||key===".card-top"||key===".game-time"?["height"]:[])].every(field=>Math.abs(value[field]-to[key][field])<1));
+          ["x","width",...(key==="summary"||key===".compact-game-details"||key===".compact-time"?["height"]:[])].every(field=>Math.abs(value[field]-to[key][field])<1));
         const stableLayout=sameGeometry(beforeGeometry,afterGeometry)&&sameGeometry(beforeGeometry,scoreGeometry);
         const scoreRowStable=scoreRow===updated&&scoreRow.querySelector("img.team-logo")===logo;
-        const scoreMarkerFit=marker&&marker.closest(".game-time")&&cardTopChildCount===3;
+        const scoreMarkerFit=marker&&marker.closest(".compact-time")&&marker.textContent==="LIVE"&&!updated.querySelector(".game-live-badge");
         developerModeSetting.checked=false;
         developerModeSetting.dispatchEvent(new Event("change"));
         showScheduleProgress("Checking core sports…",50);
@@ -175,7 +174,7 @@ async function checkScheduleReconciliation() {
       assert.equal(result.largeScore,"128–117");
       assert.ok(result.scoreFits&&result.stableLayout&&result.scoreMarkerFit&&result.scoreRowStable,JSON.stringify(result));
       assert.ok(result.normalHidden&&result.diagnostics,JSON.stringify(result));
-      console.log(`WTG LIVE SCORE LAYOUT PASS: ${viewport.width}px, first/second half, three-digit score, fixed row and card-header geometry.`);
+      console.log(`WTG LIVE SCORE LAYOUT PASS: ${viewport.width}px, first/second half, three-digit score, fixed row and compact details geometry.`);
       console.log(`WTG STARTUP RECONCILIATION PASS: ${viewport.width}px, stable rows, logos, expanded cards, live score and developer toggle.`);
 
       // History must stay in the expanded card, not change the compact schedule.
@@ -186,7 +185,9 @@ async function checkScheduleReconciliation() {
         const actions=history.parentElement;
         const trivia=actions.querySelector(".matchup-trivia");
         if(!trivia)return {present:false};
-        const card=row.querySelector(".game-card");
+        const card=row.querySelector(".compact-game-details");
+        const noDuplicate=!!card&&!card.querySelector(".matchup,.team-mark,.team-logo,.card-top,.directv-box,.favorite,.game-time,.live-team-score")&&row.querySelectorAll("img.team-logo").length===2;
+        const networkOnce=(card.textContent.match(/ESPN/g)||[]).length===1;
         const rect=history.getBoundingClientRect(), parent=actions.getBoundingClientRect();
         const favorites=[...actions.querySelectorAll(".love-team-button")];
         const controls=[...favorites,trivia,history];
@@ -205,12 +206,12 @@ async function checkScheduleReconciliation() {
         row.open=false;
         const hiddenWhenCollapsed=row.getBoundingClientRect().height<row.querySelector("summary").getBoundingClientRect().height+3;
         row.open=true;
-        return {present:true,contains,sameLine,rightAligned,correctOrder,onlyFour,separated,visibleWithDeveloperOff,hiddenWhenCollapsed,
+        return {present:true,noDuplicate,networkOnce,contains,sameLine,rightAligned,correctOrder,onlyFour,separated,visibleWithDeveloperOff,hiddenWhenCollapsed,
           triviaUrl:trivia.href,fallbackUrl:trivia.dataset.alternateUrl,triviaTarget:trivia.target,triviaRel:trivia.rel,
           target:history.target,rel:history.rel,query:new URL(history.href).searchParams.get("q"),
           inCard:card.contains(history),favorites:favorites.length};
       });
-      assert.ok(historyLayout.present&&historyLayout.contains&&historyLayout.sameLine&&historyLayout.rightAligned&&historyLayout.correctOrder&&historyLayout.onlyFour&&historyLayout.separated&&historyLayout.inCard&&historyLayout.visibleWithDeveloperOff&&historyLayout.hiddenWhenCollapsed,JSON.stringify(historyLayout));
+      assert.ok(historyLayout.present&&historyLayout.noDuplicate&&historyLayout.networkOnce&&historyLayout.contains&&historyLayout.sameLine&&historyLayout.rightAligned&&historyLayout.correctOrder&&historyLayout.onlyFour&&historyLayout.separated&&historyLayout.inCard&&historyLayout.visibleWithDeveloperOff&&historyLayout.hiddenWhenCollapsed,JSON.stringify(historyLayout));
       assert.equal(historyLayout.favorites,2);
       assert.equal(historyLayout.query,"New York Knicks vs Boston Celtics NBA head-to-head win loss history");
       assert.equal(historyLayout.target,"_blank");
