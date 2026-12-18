@@ -2198,12 +2198,13 @@ smartSeasonSetting.addEventListener("change",()=>{
 const dailySportTotals=new Map();
 // Short-lived raw daily feeds for Smart Search, separate from filtered display cards.
 const dailySearchFeeds=new Map();
-function rememberDailySearchFeed(date,sport,games){
+function rememberDailySearchFeed(date,sport,games,details={}){
   let feeds=dailySearchFeeds.get(date);
   if(!feeds)feeds=new Map();
   dailySearchFeeds.delete(date);
   dailySearchFeeds.set(date,feeds);
-  feeds.set(sport,{games,fetchedAt:Date.now()});
+  const fetchedAt=details.fetchedAt??Date.now();
+  feeds.set(sport,{games,fetchedAt,updatedAt:fetchedAt,ranking:details.ranking||null});
   while(dailySearchFeeds.size>3)dailySearchFeeds.delete(dailySearchFeeds.keys().next().value);
 }
 function getDailySearchFeed(date,sport){
@@ -2327,9 +2328,9 @@ function recordDailySportCount(date,result){
     updateSportTabCounts();
     return;
   }
-  rememberDailySearchFeed(date,sportKey,games);
+  rememberDailySearchFeed(date,sportKey,games,result);
   const count=countDailyEvents(date,games);
-  saveDailyCount(date,sportKey,count,{source:"live",updatedAt:Date.now(),failed:false});
+  saveDailyCount(date,sportKey,count,{source:"live",updatedAt:result.fetchedAt??Date.now(),failed:false});
   observeSmartSeasonCount(date,sportKey,count);
   updateSportTabCounts();
 }
@@ -4190,10 +4191,28 @@ async function wakeBackend(){
 }
 
 const pendingWhatsOnSports=new Map();
-function fetchSportGamesForWhatsOn(sportKey,date){
+const SHARED_SCHEDULE_FRESH_MS=60_000;
+const SHARED_SCHEDULE_MAX_AGE_MS=36*60*60*1000;
+function getSharedScheduleFeed(date,sportKey,now=Date.now()){
+  const feed=getDailySearchFeed(date,sportKey);
+  if(!feed||!Number.isFinite(feed.updatedAt)||now-feed.updatedAt>SHARED_SCHEDULE_MAX_AGE_MS)return null;
+  return {...feed,fresh:feed.fetchedAt!==null&&now-feed.fetchedAt<SHARED_SCHEDULE_FRESH_MS};
+}
+function fetchSportGamesForWhatsOn(sportKey,date,reuseFresh=false){
   const key=JSON.stringify([sportKey,date,"directv"]);
   if(pendingWhatsOnSports.has(key))return pendingWhatsOnSports.get(key);
-  const request=fetchSportGamesForWhatsOnUnshared(sportKey,date).finally(()=>{
+  const cached=getSharedScheduleFeed(date,sportKey);
+  if(reuseFresh&&cached?.fresh)return Promise.resolve({
+    sportKey,games:cached.games,ranking:cached.ranking,fetchedAt:cached.fetchedAt,serverTime:null
+  });
+  const request=fetchSportGamesForWhatsOnUnshared(sportKey,date).then(result=>{
+    if(!result.error){
+      result.fetchedAt=Date.now();
+      // Store even if the user changes tabs before the response arrives.
+      rememberDailySearchFeed(date,sportKey,result.games,result);
+    }else markDailySearchFeedUnavailable(date,sportKey);
+    return result;
+  }).finally(()=>{
     if(pendingWhatsOnSports.get(key)===request)pendingWhatsOnSports.delete(key);
   });
   pendingWhatsOnSports.set(key,request);
@@ -4221,6 +4240,7 @@ async function fetchSportGamesForWhatsOnUnshared(sportKey,date){
       }
       return {
         serverTime:data.serverTime||null,
+        ranking:{source:data.rankingSource,week:data.rankingWeek,season:data.rankingSeason,healthy:data.rankingHealthy===true,rankedTeamCount:data.rankedTeamCount},
         games:data.games.map(game=>({...game,_sportKey:sportKey})),
         sportKey
       };
@@ -4315,26 +4335,28 @@ async function updateWhatsOn(thisLoad,background){
 
   const snapshotGames=[];
   if(!background){
-    const wake=wakeBackend().catch(error=>{
+    const needsWake=navigator.onLine!==false&&liveSports.some(sport=>!getSharedScheduleFeed(date,sport.id)?.fresh);
+    const wake=(needsWake?wakeBackend():Promise.resolve(null)).catch(error=>{
       console.warn("WTG backend wake check did not complete",error);
       return null;
     });
     const snapshot=await fetchScheduleSnapshot(date);
     if(thisLoad!==whatsOnLoadGeneration)return;
-    if(snapshot){
-      seedDailySnapshotCounts({updatedAt:snapshot.updatedAt,days:{[date]:snapshot.feeds}});
-      for(const sport of liveSports){
-        const games=snapshot.feeds[sport.id];
-        if(!Array.isArray(games))continue;
-        for(const game of games){
-          snapshotGames.push({...game,_sportKey:sport.id,_snapshotUpdatedAt:snapshot.updatedAt});
-        }
-      }
-      currentGames=filterGamesForViewingMode(snapshotGames,date);
-      if(currentGames.length){
-        renderWhatsOn(currentGames);
-        updateDateMeta()
-      }
+    if(snapshot)seedDailySnapshotCounts({updatedAt:snapshot.updatedAt,days:{[date]:snapshot.feeds}});
+    for(const sport of liveSports){
+      const cached=getSharedScheduleFeed(date,sport.id);
+      const saved=snapshot?.feeds?.[sport.id];
+      // Prefer the newest known successful feed (including an authoritative empty feed).
+      const useCached=cached&&(!Array.isArray(saved)||cached.updatedAt>=Date.parse(snapshot.updatedAt));
+      const games=useCached?cached.games:saved;
+      if(!Array.isArray(games))continue;
+      const savedAt=useCached?(cached.fresh?null:new Date(cached.updatedAt).toISOString()):snapshot.updatedAt;
+      for(const game of games)snapshotGames.push({...game,_sportKey:sport.id,...(savedAt?{_snapshotUpdatedAt:savedAt}:{})});
+    }
+    currentGames=filterGamesForViewingMode(snapshotGames,date);
+    if(currentGames.length){
+      renderWhatsOn(currentGames);
+      updateDateMeta();
     }
     const health=await wake;
     if(thisLoad!==whatsOnLoadGeneration)return;
@@ -4382,7 +4404,7 @@ async function updateWhatsOn(thisLoad,background){
   const runWorker=async()=>{
     while(thisLoad===whatsOnLoadGeneration&&nextSport<orderedSports.length){
       const sport=orderedSports[nextSport++];
-      const result=await fetchSportGamesForWhatsOn(sport.id,date);
+      const result=await fetchSportGamesForWhatsOn(sport.id,date,!background);
       if(thisLoad!==whatsOnLoadGeneration)return;
       results.push(result);
       recordDailySportCount(date,result);
@@ -4812,7 +4834,9 @@ function googleGameSearch(game){
 function renderGames(games){
   const ordered=favoritesOnly?games:sortWhatsOnGames(games,"time");
   const conflictKeys=directvNationalConflictKeys(ordered);
-  gamesList.innerHTML=ordered.map(game=>renderGame(game,conflictKeys)).join("");
+  const cachedAt=ordered.find(game=>game._snapshotUpdatedAt)?._snapshotUpdatedAt;
+  const note=cachedAt?`<p class="schedule-snapshot-note"><span class="schedule-snapshot-offline">Offline &middot; </span>Saved schedule &middot; Updated ${escapeHtml(formatDate(new Date(cachedAt),false))}, ${escapeHtml(formatTime(cachedAt))}</p>`:"";
+  gamesList.innerHTML=note+ordered.map(game=>renderGame(game,conflictKeys)).join("");
   updateDateMeta();
 }
 function showScheduleProgress(label,percent){
@@ -4888,7 +4912,73 @@ async function loadGames(){
   }
   setStatus(`${sportMeta?.label||"This sport"} is enabled in 0.1C. Its live schedule and channel feed is the next data connection step.`);
   return
-}const sportKey=selectedSport,date=toApiDate(selectedDate),sportLoad=++whatsOnLoadGeneration;setStatus("Loading live games... If the free backend was asleep, this can take up to about a minute.",true);try{const response=await fetch(`${API_BASE}/resolve?sport=${sportKey}&date=${date}&provider=directv`);if(!response.ok)throw new Error(`HTTP ${response.status}`);const data=await response.json();if(sportLoad!==whatsOnLoadGeneration||selectedSport!==sportKey||date!==toApiDate(selectedDate))return;if(data?.status==="error"||!Array.isArray(data?.games))throw new Error("Invalid schedule response");recordDailySportCount(date,{sportKey,games:data.games});syncServerTime(data.serverTime);let loadedGames=data.games.map(game=>({...game,_sportKey:sportKey}));if(selectedSport==="ncaaf"){currentNcaafRankLookup=await fetchNcaafTop25Lookup();if(sportLoad!==whatsOnLoadGeneration)return;loadedGames=mergeNcaafTop25Ranks(loadedGames,currentNcaafRankLookup);currentNcaafRankingMeta={source:currentNcaafRankLookup?.source||data.rankingSource||"AP Top 25",week:data.rankingWeek??null,season:data.rankingSeason??null,healthy:Boolean(currentNcaafRankLookup)||data.rankingHealthy===true,rankedTeamCount:Number(currentNcaafRankLookup?.count||data.rankedTeamCount||0)};}else{currentNcaafRankingMeta=null;currentNcaafRankLookup=null;}currentGames=filterGamesForViewingMode(activeOrFutureGames(loadedGames),date);const modePrefix=selectedViewingMode==="standard"?"":`${VIEWING_MODES[selectedViewingMode].label} • `;scheduleTitle.textContent=`${modePrefix}${sportLabels[selectedSport]} Games (${currentGames.length})`;if(!currentGames.length){setStatus(selectedViewingMode==="national"?"No nationally televised linear-TV games match this sport and date.":selectedViewingMode==="local"?"No Pittsburgh / Tri-State local-team games match this sport and date.":"No games found for this sport and date.");return}if(isCollegeSport(selectedSport)){renderCollegeFilter();renderProFilter();renderCollegeGames()}else if(isProSport(selectedSport)){renderCollegeFilter();renderProFilter();renderProGames()}else{renderCollegeFilter();renderProFilter();hideStatus();renderGames(currentGames)}}catch(error){if(sportLoad!==whatsOnLoadGeneration)return;recordDailySportCount(date,{sportKey,error:true});console.error(error);setStatus("Could not load live games. The backend may still be waking up; refresh in a moment.")}}
+  }
+  const sportKey=selectedSport,date=toApiDate(selectedDate),sportLoad=++whatsOnLoadGeneration;
+  const stillSelected=()=>sportLoad===whatsOnLoadGeneration&&selectedSport===sportKey&&date===toApiDate(selectedDate)&&scheduleView==="today"&&!favoritesOnly;
+  currentGames=[];
+  lastUnfilteredProfileGames=[];
+  currentNcaafRankingMeta=null;currentNcaafRankLookup=null;
+  const publish=(games,ranking,savedAt=null)=>{
+    if(!stillSelected())return;
+    const loadedGames=games.map(game=>({...game,_sportKey:sportKey,...(savedAt?{_snapshotUpdatedAt:savedAt}:{})}));
+    if(sportKey==="ncaaf"){
+      const rankedGame=loadedGames.find(game=>game.rankingHealthy===true);
+      currentNcaafRankingMeta={source:ranking?.source||rankedGame?.rankingPoll||"AP Top 25",week:ranking?.week??rankedGame?.rankingWeek??null,season:ranking?.season??rankedGame?.rankingSeason??null,healthy:ranking?.healthy===true||Boolean(rankedGame),rankedTeamCount:Number(ranking?.rankedTeamCount||0)};
+    }
+    currentGames=filterGamesForViewingMode(activeOrFutureGames(loadedGames),date);
+    const modePrefix=selectedViewingMode==="standard"?"":VIEWING_MODES[selectedViewingMode].label+" • ";
+    scheduleTitle.textContent=modePrefix+sportLabels[sportKey]+" Games ("+currentGames.length+")";
+    if(!currentGames.length){
+      gamesList.innerHTML="";
+      setStatus(selectedViewingMode==="national"?"No nationally televised linear-TV games match this sport and date.":selectedViewingMode==="local"?"No Pittsburgh / Tri-State local-team games match this sport and date.":"No games found for this sport and date.");
+      return;
+    }
+    renderCollegeFilter();renderProFilter();
+    if(isCollegeSport(sportKey))renderCollegeGames();
+    else if(isProSport(sportKey))renderProGames();
+    else{hideStatus();renderGames(currentGames)}
+  };
+  const cached=getSharedScheduleFeed(date,sportKey);
+  const enrichRankings=async(games,ranking,details)=>{
+    if(sportKey!=="ncaaf"||ranking?.healthy)return;
+    const lookup=await fetchNcaafTop25Lookup();
+    if(!stillSelected()||!lookup)return;
+    currentNcaafRankLookup=lookup;
+    const ranked=mergeNcaafTop25Ranks(games,lookup);
+    const meta={...ranking,source:lookup.source,healthy:true,rankedTeamCount:lookup.count};
+    rememberDailySearchFeed(date,sportKey,ranked,{...details,ranking:meta});
+    publish(ranked,meta);
+  };
+  if(cached?.fresh){
+    publish(cached.games,cached.ranking);
+    await enrichRankings(cached.games,cached.ranking,cached);
+    return;
+  }
+  if(cached)publish(cached.games,cached.ranking,new Date(cached.updatedAt).toISOString());
+  else setStatus("Loading live games...",true);
+  // Fetch only this sport, joining the startup/search request if it is already pending.
+  const request=navigator.onLine===false?Promise.resolve({sportKey,error:"offline"}):fetchSportGamesForWhatsOn(sportKey,date,true);
+  let fallback=cached;
+  const snapshot=await fetchScheduleSnapshot(date);
+  if(!stillSelected())return;
+  const games=snapshot?.feeds?.[sportKey];
+  if(Array.isArray(games)&&(!cached||Date.parse(snapshot.updatedAt)>cached.updatedAt)){
+    fallback={games};
+    publish(games,null,snapshot.updatedAt);
+  }
+  const result=await request;
+  if(!stillSelected())return;
+  if(result.error){
+    recordDailySportCount(date,result);
+    if(!fallback||!currentGames.length)setStatus("Could not confirm live games. Refresh in a moment.");
+    return;
+  }
+  recordDailySportCount(date,result);
+  if(result.serverTime)syncServerTime(result.serverTime);
+  publish(result.games,result.ranking);
+  await enrichRankings(result.games,result.ranking,result);
+}
+
 function loadFavorites(){whatsOnLoadGeneration++;favoritesOnly=true;updateDateMeta();const allFavs=getFavorites();const modeFavs=filterGamesForViewingMode(allFavs);currentGames=modeFavs;const favs=modeFavs;dateLabel.textContent="Favorites";const modePrefix=selectedViewingMode==="standard"?"":`${VIEWING_MODES[selectedViewingMode].label} • `;scheduleTitle.textContent=`${modePrefix}Favorite Games (${favs.length})`;if(!favs.length){gamesList.innerHTML="";setStatus(allFavs.length?`No favorite games match ${VIEWING_MODES[selectedViewingMode].label} mode.`:"No favorite games yet. Tap ☆ on a game to save it.");return}hideStatus();renderGames(favs)}
 
 const globalSearchResults=document.getElementById("globalSearchResults");
@@ -5044,7 +5134,7 @@ async function loadDailySearchFeeds(date,sports,generation){
       try{result=await fetchSportGamesForWhatsOn(sport,date)}catch{result=null}
       if(generation!==globalSearchGeneration)return;
       if(date===toApiDate(selectedDate))recordDailySportCount(date,result?{...result,sportKey:sport}:{sportKey:sport,error:"request failed"});
-      else if(result&&!result.error&&Array.isArray(result.games))rememberDailySearchFeed(date,sport,result.games);
+      else if(result&&!result.error&&Array.isArray(result.games))rememberDailySearchFeed(date,sport,result.games,result);
       else markDailySearchFeedUnavailable(date,sport);
     }
   }
