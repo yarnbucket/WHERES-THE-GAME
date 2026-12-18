@@ -7,13 +7,14 @@ const html=fs.readFileSync(new URL("../../app.html",import.meta.url),"utf8");
 test("simultaneous requests for the same sport/date share one actual fetch and later refreshes are fresh",async()=>{
   let calls=0,release;
   const pending=new Promise(resolve=>{release=resolve});
+  const cacheSource=html.slice(html.indexOf("const dailySearchFeeds=new Map()"),html.indexOf("// Keep counts small"));
   const source=html.slice(html.indexOf("const SPORT_FETCH_TIMEOUT_MS"),html.indexOf("let whatsOnLoadGeneration="));
   const context=vm.createContext({
     API_BASE:"https://example.test",AbortController, setTimeout:()=>1,clearTimeout(){},
     fetch:async(url)=>{calls++;await pending;return {ok:true,json:async()=>({status:"ok",games:[]})}},
   });
-  // Normalize the line ending around the generation marker.
-  vm.runInContext(source,context);
+  // Load the real shared feed storage as well as the request wrapper.
+  vm.runInContext(cacheSource+source,context);
   const first=context.fetchSportGamesForWhatsOn("nba","20261217");
   const duplicate=context.fetchSportGamesForWhatsOn("nba","20261217");
   const other=context.fetchSportGamesForWhatsOn("nba","20261218");
@@ -21,8 +22,13 @@ test("simultaneous requests for the same sport/date share one actual fetch and l
   release();
   await Promise.all([first,duplicate,other]);
   assert.equal(calls,2);
+  await context.fetchSportGamesForWhatsOn("nba","20261217",true);
+  assert.equal(calls,2,"a fresh cache hit must not issue another request");
   await context.fetchSportGamesForWhatsOn("nba","20261217");
-  assert.equal(calls,3,"a completed request must not become a stale cache");
+  assert.equal(calls,3,"an explicit refresh must bypass the fresh cache");
+  vm.runInContext('getDailySearchFeed("20261217","nba").fetchedAt=Date.now()-61000',context);
+  await context.fetchSportGamesForWhatsOn("nba","20261217",true);
+  assert.equal(calls,4,"an expired cache hit must fetch again");
 });
 
 const moduleUrl=new URL("../src/logic/pendingRequests.js",import.meta.url);
