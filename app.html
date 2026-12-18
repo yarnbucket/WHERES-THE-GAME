@@ -1124,9 +1124,9 @@ body:has(#gamesList .whats-section .games) #status.schedule-loading{display:none
 .whats-compact-section .whats-channel-heading{min-width:0;padding:0}
 :root[data-wtg-layout="desktop"] .whats-compact-section .whats-schedule-sticky{padding-inline:13px;gap:10px}
 .compact-game.compact-love{border-color:var(--compact-love-secondary);background:color-mix(in srgb,var(--compact-love-primary) 30%,#071624);box-shadow:inset 3px 0 var(--compact-love-secondary)}
-.card-love-teams{display:flex;flex-wrap:wrap;gap:6px;padding:6px 8px}
-.love-team-button{min-height:36px;padding:4px 9px;border:1px solid #496b87;border-radius:999px;background:#0b2133;color:#fff;font:inherit;font-size:12px;font-weight:750;cursor:pointer}
-.matchup-history,.matchup-trivia{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:36px;box-sizing:border-box;padding:4px 9px;border:1px solid #e2b64b;border-radius:999px;background:#cba13c;color:#071927;font:inherit;font-size:12px;font-weight:850;text-decoration:none;white-space:nowrap}
+.card-love-teams{display:flex;flex-wrap:nowrap;align-items:stretch;gap:6px;padding:6px 8px}
+.love-team-button{min-width:0;flex:0 1 auto;white-space:normal;overflow-wrap:anywhere;min-height:36px;padding:4px 9px;border:1px solid #496b87;border-radius:999px;background:#0b2133;color:#fff;font:inherit;font-size:12px;font-weight:750;cursor:pointer}
+.matchup-history,.matchup-trivia{display:inline-flex;flex-shrink:0;align-items:center;justify-content:center;gap:4px;min-height:36px;box-sizing:border-box;padding:4px 9px;border:1px solid #e2b64b;border-radius:999px;background:#cba13c;color:#071927;font:inherit;font-size:12px;font-weight:850;text-decoration:none;white-space:nowrap}
 .matchup-history{margin-inline-start:auto}
 .matchup-trivia{border-color:#4299d6;background:#126db0;color:#fff}
 .matchup-history:focus-visible,.matchup-trivia:focus-visible{outline:2px solid #fff;outline-offset:2px}
