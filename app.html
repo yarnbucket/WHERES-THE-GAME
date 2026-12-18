@@ -4380,11 +4380,65 @@ function matchupTriviaUrl(game,ai=false){
     [subject,context,"multiple choice trivia questions and answers"].filter(Boolean).join(" ");
   return `https://www.google.com/search?${ai?"udm=50&":""}q=${encodeURIComponent(query)}`;
 }
+// Choose only on activation, never on a schedule render or settings change.
+const TRIVIA_SPORT_TOPICS={
+  Football:["great quarterbacks and receivers","historic playoff games"],
+  Baseball:["pitching and hitting records","classic postseason games"],
+  Hockey:["goalies and scoring records","historic playoff games"],
+  Basketball:["scoring and assists records","classic playoff games"],
+  Motorsports:["drivers and circuits","race wins and qualifying records"],
+  Golf:["major tournament history","courses and legendary golfers"],
+  Tennis:["Grand Slam history","historic tennis rivalries"],
+  Soccer:["goal scorers and goalkeepers","cup and league history"],
+  Combat:["title history and champions","legendary competitors and bouts"],
+  Softball:["pitching and batting records","college tournament history"],
+  "Field Sports":["scoring records","historic tournaments"],
+  "Court Sports":["scoring and defensive records","tournament history"],
+  "Bat & Ball":["batting and bowling records","historic tournaments"],
+  Racing:["historic races","race winners and records"],
+  Olympic:["Olympic champions","event and world records"],
+  Aquatics:["aquatic sports records","historic matches and medalists"],
+  "Multi-sport":["medal records","historic sporting moments"]
+};
+let lastTriviaCategory="";
+function triviaCategoryOptions(sport,pair){
+  const group=SPORT_CATALOG.find(item=>item.id===sport)?.group;
+  return [...new Set(["championships","legendary players and competitors","records and milestones","memorable moments","rules and strategy",pair?"head-to-head history":"event history",pair?"team and franchise history":"event traditions",...(TRIVIA_SPORT_TOPICS[group]||[])])];
+}
+function chooseTriviaCategory(sport,pair,previous="",random=Math.random){
+  const choices=triviaCategoryOptions(sport,pair).filter(category=>category!==previous);
+  return choices[Math.floor(random()*choices.length)];
+}
+function triviaCategoryUrl(base,category){
+  const url=new URL(base),query=url.searchParams.get("q")||"";
+  // Keep the normal web search and the short optional AI prompt.
+  const suffix=url.searchParams.get("udm")==="50"?": 5 multiple-choice trivia questions, one at a time. Cite sources.":" multiple choice trivia questions and answers";
+  const ai=url.searchParams.get("udm")==="50";
+  url.searchParams.set("q",query.endsWith(suffix)?query.slice(0,-suffix.length)+(ai?": ":" ")+category+(ai?"; "+suffix.slice(2):suffix):query+" "+category);
+  return url.href;
+}
+function randomizeTriviaLink(link,random=Math.random){
+  const category=chooseTriviaCategory(link.dataset.triviaSport,link.dataset.triviaPair==="true",lastTriviaCategory,random);
+  lastTriviaCategory=category;
+  const web=triviaCategoryUrl(link.dataset.triviaWebBase,category);
+  const ai=triviaCategoryUrl(link.dataset.triviaAiBase,category);
+  const useAI=link.dataset.triviaMode==="ai";
+  link.setAttribute("href",useAI?ai:web);
+  link.dataset.alternateUrl=useAI?web:ai;
+  link.dataset.triviaCategory=category;
+  return category;
+}
+function handleTriviaActivation(event){
+  if(event.defaultPrevented||(event.type==="auxclick"&&event.button!==1))return;
+  const link=event.target.closest?.("a.matchup-trivia");
+  if(link)randomizeTriviaLink(link);
+}
 function triviaLinkLabel(ai){
   return ai?"Trivia (opens Google AI Mode in a new tab)":"Trivia (opens standard Google search in a new tab)";
 }
 function renderTriviaLinks(game,ai=triviaSearchMode==="ai"){
-  return `<a class="matchup-trivia" href="${escapeHtml(matchupTriviaUrl(game,ai))}" data-trivia-mode="${ai?"ai":"web"}" data-alternate-url="${escapeHtml(matchupTriviaUrl(game,!ai))}" target="_blank" rel="noopener noreferrer" aria-label="${triviaLinkLabel(ai)}"><span aria-hidden="true">💡</span> TRIVIA</a>`;
+  const web=matchupTriviaUrl(game,false),aiUrl=matchupTriviaUrl(game,true),{pair}=matchupSearchContext(game);
+  return `<a class="matchup-trivia" href="${escapeHtml(ai?aiUrl:web)}" data-trivia-mode="${ai?"ai":"web"}" data-alternate-url="${escapeHtml(ai?web:aiUrl)}" data-trivia-web-base="${escapeHtml(web)}" data-trivia-ai-base="${escapeHtml(aiUrl)}" data-trivia-sport="${escapeHtml(game._sportKey||"")}" data-trivia-pair="${pair}" target="_blank" rel="noopener noreferrer" aria-label="${triviaLinkLabel(ai)}"><span aria-hidden="true">💡</span> TRIVIA</a>`;
 }
 function renderGame(game,conflictKeys,hideEspnPlus=false){
   const d=getViewingSourceDisplay(game,conflictKeys,hideEspnPlus),favorite=isFavorite(game),gameKey=encodeURIComponent(gameIdentityKey(game));
@@ -5001,6 +5055,8 @@ gamesList.addEventListener("click",event=>{
   const game=currentGames.find(item=>gameIdentityKey(item)===key);
   if(game)googleGameSearch(game);
 });
+document.addEventListener("click",handleTriviaActivation,true);
+document.addEventListener("auxclick",handleTriviaActivation,true);
 applyProfilePreferences(getActiveProfile());
 renderSportTabs();
 renderCollegeFilter();
