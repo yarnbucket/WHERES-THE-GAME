@@ -229,11 +229,11 @@ async function checkScheduleReconciliation() {
 
       // Both trivia destinations are ordinary links. The test intercepts Google,
       // not the app, and confirms the separate tab preserves the expanded game.
-      const aiUrl=new URL(historyLayout.triviaUrl),fallbackUrl=new URL(historyLayout.fallbackUrl);
+      const webUrl=new URL(historyLayout.triviaUrl),aiUrl=new URL(historyLayout.fallbackUrl);
       assert.equal(aiUrl.searchParams.get("udm"),"50");
       assert.equal(aiUrl.searchParams.get("q"),"New York Knicks vs Boston Celtics (NBA): 5 multiple-choice trivia questions, one at a time. Cite sources.");
-      assert.equal(fallbackUrl.searchParams.get("udm"),null);
-      assert.equal(fallbackUrl.searchParams.get("q"),"New York Knicks vs Boston Celtics NBA multiple choice trivia questions and answers");
+      assert.equal(webUrl.searchParams.get("udm"),null);
+      assert.equal(webUrl.searchParams.get("q"),"New York Knicks vs Boston Celtics NBA multiple choice trivia questions and answers");
       assert.equal(historyLayout.triviaTarget,"_blank");
       assert.match(historyLayout.triviaRel,/noopener/);assert.match(historyLayout.triviaRel,/noreferrer/);
       const openTrivia=async expected=>{
@@ -244,32 +244,32 @@ async function checkScheduleReconciliation() {
         assert.equal(await page.locator(".compact-game[open]").count(),1);
         await triviaPopup.close();
       };
-      await openTrivia(aiUrl);
+      await openTrivia(webUrl);
       const switchMode=await page.evaluate(()=>{
         const row=gamesList.querySelector(".compact-game[open]"),link=row.querySelector(".matchup-trivia");
         const history=row.querySelector(".matchup-history"),oldHistory=history.href;
         const defaultMode=triviaSearchSetting.value;
-        triviaSearchSetting.value="web";
+        triviaSearchSetting.value="ai";
         triviaSearchSetting.dispatchEvent(new Event("change"));
         const newMarkup=renderTriviaLinks(currentGames[0]);
         return {defaultMode,persisted:localStorage.getItem("wtg-trivia-search"),
           sameNode:row.querySelector(".matchup-trivia")===link,open:row.open,
           historyUnchanged:history.href===oldHistory,href:link.href,
-          newRenderUsesWeb:newMarkup.includes('data-trivia-mode="web"')};
+          newRenderUsesAI:newMarkup.includes('data-trivia-mode="ai"')};
       });
-      assert.equal(switchMode.defaultMode,"ai");
-      assert.equal(switchMode.persisted,"web");
-      assert.equal(switchMode.href,fallbackUrl.href);
-      assert.ok(switchMode.sameNode&&switchMode.open&&switchMode.historyUnchanged&&switchMode.newRenderUsesWeb,JSON.stringify(switchMode));
-      await openTrivia(fallbackUrl);
+      assert.equal(switchMode.defaultMode,"web");
+      assert.equal(switchMode.persisted,"ai");
+      assert.equal(switchMode.href,aiUrl.href);
+      assert.ok(switchMode.sameNode&&switchMode.open&&switchMode.historyUnchanged&&switchMode.newRenderUsesAI,JSON.stringify(switchMode));
+      await openTrivia(aiUrl);
       const restored=await page.evaluate(()=>{
-        triviaSearchSetting.value="ai";
+        triviaSearchSetting.value="web";
         triviaSearchSetting.dispatchEvent(new Event("change"));
         return {href:gamesList.querySelector(".compact-game[open] .matchup-trivia").href,mode:localStorage.getItem("wtg-trivia-search")};
       });
-      assert.equal(restored.href,aiUrl.href);
-      assert.equal(restored.mode,"ai");
-      console.log(`WTG SMART TRIVIA PASS: ${viewport.width}px, LOVE buttons then Trivia, far-right History, fallback setting and stable card.`);
+      assert.equal(restored.href,webUrl.href);
+      assert.equal(restored.mode,"web");
+      console.log(`WTG SMART TRIVIA PASS: ${viewport.width}px, LOVE buttons then Trivia, far-right History, standard search default, optional AI Mode and stable card.`);
 
       // A saved snapshot is diagnostic information, not a permanent spacer.
       const compactLayout = await page.evaluate(() => {

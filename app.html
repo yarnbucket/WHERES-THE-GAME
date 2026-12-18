@@ -1374,8 +1374,8 @@ body:has(#gamesList .whats-section .games) #status.schedule-loading{display:none
       </label>
       <label class="settings-copy">Trivia search
         <select id="triviaSearchSetting" class="schedule-view-setting">
-          <option value="ai">Google AI Mode</option>
           <option value="web">Standard Google search</option>
+          <option value="ai">Google AI Mode</option>
         </select>
       </label>
       <label class="profile-toggle-row"><span><strong>Smart Season Mode</strong><small>Hide confirmed off-season sports. Turn off to show all enabled tabs.</small></span><span class="switch"><input id="smartSeasonSetting" type="checkbox"><span class="slider"></span></span></label>
@@ -3675,10 +3675,10 @@ desktopLayoutQuery.addEventListener("change",applyScheduleLayout);
 applyScheduleLayout();
 
 const triviaSearchSetting=document.getElementById("triviaSearchSetting");
-let triviaSearchMode=localStorage.getItem("wtg-trivia-search")==="web"?"web":"ai";
+let triviaSearchMode=localStorage.getItem("wtg-trivia-search")==="ai"?"ai":"web";
 triviaSearchSetting.value=triviaSearchMode;
 triviaSearchSetting.addEventListener("change",()=>{
-  triviaSearchMode=triviaSearchSetting.value==="web"?"web":"ai";
+  triviaSearchMode=triviaSearchSetting.value==="ai"?"ai":"web";
   localStorage.setItem("wtg-trivia-search",triviaSearchMode);
   // Update the existing links in place; do not reload the schedule or close cards.
   for(const link of document.querySelectorAll(".matchup-trivia")){
@@ -4373,7 +4373,7 @@ function matchupHistoryUrl(game){
 function renderHistoryLink(game){
   return `<a class="matchup-history" href="${escapeHtml(matchupHistoryUrl(game))}" target="_blank" rel="noopener noreferrer" aria-label="History (opens Google in a new tab)"><span aria-hidden="true">↶</span> HISTORY <span aria-hidden="true">↗</span></a>`;
 }
-function matchupTriviaUrl(game,ai=true){
+function matchupTriviaUrl(game,ai=false){
   const {subject,context}=matchupSearchContext(game);
   const topic=subject?`${subject} (${context})`:context;
   const query=ai?`${topic}: 5 multiple-choice trivia questions, one at a time. Cite sources.`:
