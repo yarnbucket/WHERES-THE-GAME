@@ -1,0 +1,72 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import vm from "node:vm";
+
+const html=fs.readFileSync(new URL("../../app.html",import.meta.url),"utf8");
+const h=vm.createContext({URL,encodeURIComponent});
+vm.runInContext(html.slice(html.indexOf("const SPORT_CATALOG="),html.indexOf("const SPORT_PREFS_KEY=")),h);
+vm.runInContext(html.slice(html.indexOf("function escapeHtml("),html.indexOf("function readProfiles(")),h);
+vm.runInContext(html.slice(html.indexOf("function collegeBadgeDivision("),html.indexOf("function sportVisual(")),h);
+vm.runInContext(html.slice(html.indexOf("function renderLoveTeamButtons("),html.indexOf("function renderGame(")),h);
+function url(game,ai=true){
+  assert.equal(typeof h.matchupTriviaUrl,"function","Trivia link builder is missing");
+  const u=new URL(h.matchupTriviaUrl(game,ai));
+  assert.equal(u.origin,"https://www.google.com");
+  assert.equal(u.pathname,"/search");
+  assert.equal(u.searchParams.get("udm"),ai?"50":null);
+  assert.deepEqual([...u.searchParams.keys()].sort(),ai?["q","udm"]:["q"]);
+  return u.searchParams.get("q");
+}
+test("Trivia passes the full matchup, league and five-question instructions to AI Mode",()=>{
+  const game={_sportKey:"nhl",away:"Los Angeles Kings",home:"Pittsburgh Penguins",homeNickname:"Pens"};
+  const prompt=url(game);
+  assert.match(prompt,/Los Angeles Kings vs Pittsburgh Penguins \(NHL\)/);
+  assert.match(prompt,/five multiple-choice/i);
+  assert.match(prompt,/one question at a time/i);
+  assert.match(prompt,/four answer choices/i);
+  assert.match(prompt,/100 points/i);
+  assert.match(prompt,/verify.*reliable sources/i);
+  assert.match(prompt,/wait.*answer/i);
+  assert.match(prompt,/head-to-head/i);
+});
+test("Trivia uses the proper gender and league and safely encodes special characters",()=>{
+  for(const [game,subject] of [
+    [{_sportKey:"ncaab",away:"Texas A&M",home:"St. John's"},"Texas A&M vs St. John's (NCAA Men's Basketball)"],
+    [{_sportKey:"ncaaw",away:"UConn Huskies",home:"Tennessee Lady Volunteers"},"UConn Huskies vs Tennessee Lady Volunteers (NCAA Women's Basketball)"],
+    [{_sportKey:"collegevolleyball",gender:"women",away:"Penn State",home:"Louisville"},"Penn State vs Louisville (College Volleyball Women's)"],
+    [{_sportKey:"tennis",league:"WTA",away:"Iga Świątek",home:"Coco Gauff"},"Iga Świątek vs Coco Gauff (Tennis WTA)"],
+    [{_sportKey:"soccer",league:"Spanish LALIGA",away:"Real Madrid",home:"Atlético Madrid"},"Real Madrid vs Atlético Madrid (Soccer Spanish LALIGA)"]
+  ])assert.ok(url(game).includes(subject),subject);
+});
+test("Single events use event history rather than inventing opponents",()=>{
+  const game={_sportKey:"golf",league:"PGA TOUR",away:"PGA TOUR",home:"The Players Championship",name:"The Players Championship"};
+  assert.match(url(game),/The Players Championship \(Golf PGA TOUR\)/);
+  assert.doesNotMatch(url(game),/PGA TOUR vs|head-to-head/);
+  assert.match(url({_sportKey:"racing",series:"Formula 1",name:"British Grand Prix"}),/British Grand Prix \(Racing Formula 1\)/);
+});
+test("Regular search fallback retains the matchup and does not require AI Mode",()=>{
+  const game={_sportKey:"nhl",away:"Los Angeles Kings",home:"Pittsburgh Penguins"};
+  assert.equal(url(game,false),"Los Angeles Kings vs Pittsburgh Penguins NHL multiple choice trivia questions and answers");
+});
+test("All sport tabs support on-demand trivia without storage or network access",()=>{
+  const sports=vm.runInContext("SPORT_CATALOG",h);
+  for(const sport of sports)assert.ok(url({_sportKey:sport.id,name:"Example event"}).includes("Example event"),sport.id);
+});
+
+
+test("The single Trivia button supports both search destinations without a visible fallback control",()=>{
+  const game={_sportKey:"nhl",away:"Los Angeles Kings",home:"Pittsburgh Penguins"};
+  for(const ai of [true,false]){
+    const markup=h.renderTriviaLinks(game,ai);
+    assert.equal((markup.match(/<a\b/g)||[]).length,1);
+    assert.match(markup,/class="matchup-trivia"/);
+    assert.doesNotMatch(markup,/class="trivia-fallback"/);
+    const href=markup.match(/ href="([^"]*)"/)[1].replaceAll("&amp;","&");
+    const alt=markup.match(/ data-alternate-url="([^"]*)"/)[1].replaceAll("&amp;","&");
+    assert.equal(new URL(href).searchParams.get("udm"),ai?"50":null);
+    assert.equal(new URL(alt).searchParams.get("udm"),ai?null:"50");
+    assert.ok(href.includes("Los%20Angeles%20Kings"));
+    assert.ok(alt.includes("Pittsburgh%20Penguins"));
+  }
+});
