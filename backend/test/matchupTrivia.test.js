@@ -21,14 +21,8 @@ function url(game,ai=true){
 test("Trivia passes the full matchup, league and five-question instructions to AI Mode",()=>{
   const game={_sportKey:"nhl",away:"Los Angeles Kings",home:"Pittsburgh Penguins",homeNickname:"Pens"};
   const prompt=url(game);
-  assert.match(prompt,/Los Angeles Kings vs Pittsburgh Penguins \(NHL\)/);
-  assert.match(prompt,/five multiple-choice/i);
-  assert.match(prompt,/one question at a time/i);
-  assert.match(prompt,/four answer choices/i);
-  assert.match(prompt,/100 points/i);
-  assert.match(prompt,/verify.*reliable sources/i);
-  assert.match(prompt,/wait.*answer/i);
-  assert.match(prompt,/head-to-head/i);
+  assert.equal(prompt,"Los Angeles Kings vs Pittsburgh Penguins (NHL): 5 multiple-choice trivia questions, one at a time. Cite sources.");
+  assert.ok(prompt.length < 120);
 });
 test("Trivia uses the proper gender and league and safely encodes special characters",()=>{
   for(const [game,subject] of [

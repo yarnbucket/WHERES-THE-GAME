@@ -4374,10 +4374,9 @@ function renderHistoryLink(game){
   return `<a class="matchup-history" href="${escapeHtml(matchupHistoryUrl(game))}" target="_blank" rel="noopener noreferrer" aria-label="History (opens Google in a new tab)"><span aria-hidden="true">↶</span> HISTORY <span aria-hidden="true">↗</span></a>`;
 }
 function matchupTriviaUrl(game,ai=true){
-  const {subject,context,pair}=matchupSearchContext(game);
+  const {subject,context}=matchupSearchContext(game);
   const topic=subject?`${subject} (${context})`:context;
-  const history=pair?"head-to-head history, notable players, memorable games and championships":"event history, notable competitors, memorable results and champions";
-  const query=ai?`Create five multiple-choice sports trivia questions about ${topic}. Mix easy, medium and challenging questions covering ${history}. Give four answer choices, ask one question at a time and wait for my answer before revealing the correct answer with a brief explanation. Award 100 points per correct answer and show the final score out of 500; offer another round. Verify facts using reliable sources, preferably official sports records, and provide source links. Avoid unverifiable or ambiguous questions.`:
+  const query=ai?`${topic}: 5 multiple-choice trivia questions, one at a time. Cite sources.`:
     [subject,context,"multiple choice trivia questions and answers"].filter(Boolean).join(" ");
   return `https://www.google.com/search?${ai?"udm=50&":""}q=${encodeURIComponent(query)}`;
 }

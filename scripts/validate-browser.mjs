@@ -231,9 +231,7 @@ async function checkScheduleReconciliation() {
       // not the app, and confirms the separate tab preserves the expanded game.
       const aiUrl=new URL(historyLayout.triviaUrl),fallbackUrl=new URL(historyLayout.fallbackUrl);
       assert.equal(aiUrl.searchParams.get("udm"),"50");
-      assert.match(aiUrl.searchParams.get("q"),/New York Knicks vs Boston Celtics \(NBA\)/);
-      assert.match(aiUrl.searchParams.get("q"),/five multiple-choice/);
-      assert.match(aiUrl.searchParams.get("q"),/one question at a time/);
+      assert.equal(aiUrl.searchParams.get("q"),"New York Knicks vs Boston Celtics (NBA): 5 multiple-choice trivia questions, one at a time. Cite sources.");
       assert.equal(fallbackUrl.searchParams.get("udm"),null);
       assert.equal(fallbackUrl.searchParams.get("q"),"New York Knicks vs Boston Celtics NBA multiple choice trivia questions and answers");
       assert.equal(historyLayout.triviaTarget,"_blank");
