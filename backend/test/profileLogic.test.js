@@ -316,7 +316,7 @@ test("compact game shows the live score, provider channel and expandable card",(
     gameIdentityKey:g=>g.id,escapeHtml:String,isLiveGame:g=>g.live,isCompletedGame:()=>false,
     getViewingSourceDisplay:()=>({channel:"53",label:"DIRECTV"}),sportLabels:{nfl:"NFL"},isCollegeSport:key=>key==="ncaab",
     sportBadge:()=>"<b>Football</b>",teamBadge:(g,side)=>g[side+"Logo"],
-    lovedTeamCardPalette:()=>null,renderGame:()=>"<article>Full card</article>",formatTime:()=>"1:00 PM ET"
+    lovedTeamCardPalette:()=>null,renderCompactDetails:()=>'<div class="compact-game-details">Additional details</div>',formatTime:()=>"1:00 PM ET"
   });
   for(const name of ["liveScore","shortTeamName","compactChannelNumbers","compactMatchupTeam","compactGolfTitle","renderCompactGame"])vm.runInContext(functionSource(name),context);
   const game={id:"test",live:true,_sportKey:"nfl",away:"49ers",home:"Giants",awayScore:7,homeScore:0,awayLogo:"SF",homeLogo:"NY"};
@@ -338,7 +338,7 @@ test("compact game shows the live score, provider channel and expandable card",(
   assert.doesNotMatch(golf,/class="compact-team"/);
   assert.match(context.compactMatchupTeam({_sportKey:"ncaab",away:"Northwestern",awaySchool:"Northwestern"},"away"),/data-compact-name="Northwestern"[^>]*>Northwestern<\/span>/);
   assert.match(fs.readFileSync(new URL("../../app.html",import.meta.url),"utf8"),/"Northwestern":"N’western"/);
-  assert.match(html,/<article>Full card<\/article>/);
+  assert.match(html,/<div class="compact-game-details">Additional details<\/div>/);
   assert.match(context.renderCompactGame({...game,live:false},[],new Set()),/class="compact-time">1:00 PM<\/span>/);
 });
 
@@ -378,3 +378,29 @@ test("What's On retries only failed feeds and keeps the available games visible"
   assert.deepEqual(frames,[["nfl"],["nfl","nhl"]]);
 });
 
+
+
+test("compact expansion presents unique network info, alternate channels, venue and actions without repeating the matchup",()=>{
+  const context=vm.createContext({
+    escapeHtml:String,gameIdentityKey:g=>g.id,withoutEspnPlus:s=>s.replace(/espn\\s*\\+/gi,""),
+    matchupSearchContext:g=>({context:g.sport||"Soccer",pair:!!(g.away&&g.home)&&g._sportKey!=="golf"}),
+    teamRank:(g,side)=>g[side+"Rank"],profileAffinity:()=>({love:false,hate:false}),getActiveProfile:()=>({notifications:{}}),
+    renderLoveTeamButtons:(g,labels)=>labels?"<button>Away</button><button>Home</button>":"<button>Team</button>",
+    renderTriviaLinks:()=>"<a>TRIVIA</a>",renderHistoryLink:()=>"<a>HISTORY</a>"
+  });
+  for(const name of ["compactViewingDetails","renderCompactDetails"])vm.runInContext(functionSource(name),context);
+  const game={id:"fixture",_sportKey:"soccer",sport:"Soccer",away:"New England Revolution",home:"Vancouver Whitecaps",venue:"BC Place",broadcast:"FOX, Apple TV",startTime:"9:00 PM",homeRank:14};
+  const source={channel:"53",note:"FOX • Also: Apple TV",streams:["Apple TV"]};
+  const output=context.renderCompactDetails(game,source,"53",["53"]);
+  assert.match(output,/FOX · Apple TV/);assert.match(output,/BC Place/);assert.match(output,/Home #14/);
+  assert.match(output,/>Away<.*>Home<.*TRIVIA.*HISTORY/);
+  assert.doesNotMatch(output,/New England Revolution|Vancouver Whitecaps|9:00 PM|>53<|class="favorite|team-mark|directv-box/);
+  assert.equal((output.match(/Apple TV/g)||[]).length,1);
+  assert.deepEqual(Array.from(context.compactViewingDetails({...game,broadcast:"FOX · Apple TV+"},source,"53",["53"])),["FOX","Apple TV"]);
+  const channels=context.compactViewingDetails({...game,broadcast:"TNT, TBS"},{note:"TNT / TBS • Also: ESPN+",streams:["ESPN+"]},"245 / 247",["245","247"],true);
+  assert.deepEqual(Array.from(channels),["TNT","CH 247 · TBS"]);
+  const stream=context.compactViewingDetails({...game,broadcast:"PRIME"},{note:"Verified streaming source",streams:["PRIME"]},"PRIME",[]);
+  assert.deepEqual(Array.from(stream),[]);
+  assert.match(context.renderCompactDetails({...game,_sportKey:"golf",sport:"Golf"},source,"53",["53"]),/TRIVIA.*HISTORY/);
+  assert.doesNotMatch(context.renderCompactDetails({...game,_sportKey:"golf",sport:"Golf"},source,"53",["53"]),/>Away<|>Home</);
+});
