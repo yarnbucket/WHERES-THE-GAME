@@ -2211,21 +2211,55 @@ function markDailySearchFeedUnavailable(date,sport){
   const feed=getDailySearchFeed(date,sport);
   if(feed)feed.fetchedAt=null;
 }
+// Keep counts small, date-scoped and separate from filtered cards and raw search feeds.
+const dailyCountDates=new Map();
+const DAILY_COUNT_DATE_LIMIT=10;
 let dailyTotalsDate=null;
+function dailyCountDay(date){
+  let entry=dailyCountDates.get(date);
+  if(!entry)entry={counts:new Map(),meta:new Map()};
+  dailyCountDates.delete(date);
+  dailyCountDates.set(date,entry);
+  while(dailyCountDates.size>DAILY_COUNT_DATE_LIMIT){
+    const oldest=[...dailyCountDates.keys()].find(key=>key!==dailyTotalsDate&&key!==date);
+    if(!oldest)break;
+    dailyCountDates.delete(oldest);
+  }
+  return entry;
+}
 function ensureDailyTotalsDate(){
   const date=toApiDate(selectedDate);
-  if(date!==dailyTotalsDate){dailySportTotals.clear();dailyTotalsDate=date}
+  if(date!==dailyTotalsDate){
+    dailyTotalsDate=date;
+    dailySportTotals.clear();
+    for(const [sport,count] of dailyCountDay(date).counts)dailySportTotals.set(sport,count);
+  }
   return date;
+}
+function dailyCountScope(sport){
+  if(sport!=="whats-on")return dailySportTotals.has(sport)?[sport]:[];
+  const visible=new Set(getVisibleSportIds());
+  return SPORT_CATALOG.filter(item=>item.live&&visible.has(item.id)&&dailySportTotals.has(item.id)).map(item=>item.id);
 }
 function dailySportCountLabel(sport,syncDate=true){
   if(syncDate)ensureDailyTotalsDate();
   if(sport!=="whats-on")return dailySportTotals.has(sport)?String(dailySportTotals.get(sport)):"–";
   const visible=new Set(getVisibleSportIds());
   const enabled=SPORT_CATALOG.filter(item=>item.live&&visible.has(item.id));
-  const known=enabled.filter(item=>dailySportTotals.has(item.id));
+  const known=dailyCountScope(sport);
   if(!known.length)return "–";
-  const total=known.reduce((sum,item)=>sum+dailySportTotals.get(item.id),0);
+  const total=known.reduce((sum,id)=>sum+dailySportTotals.get(id),0);
   return String(total)+(known.length<enabled.length?"+":"");
+}
+function dailyCountFreshness(sport){
+  const known=dailyCountScope(sport);
+  if(!known.length)return "unknown";
+  const meta=dailyCountDates.get(dailyTotalsDate)?.meta;
+  const sources=known.map(id=>{
+    const entry=meta?.get(id);
+    return entry?.failed?"last-known":entry?.source==="saved"?"saved":"live";
+  });
+  return sources.every(source=>source==="live")?"live":sources.every(source=>source==="saved")?"saved":"last-known";
 }
 function updateSportTabCounts(){
   ensureDailyTotalsDate();
@@ -2236,26 +2270,65 @@ function updateSportTabCounts(){
     const label=dailySportCountLabel(sport,false);
     if(count.textContent!==label)count.textContent=label;
     const state=label==="–"?"unknown":label==="0"?"empty":"available";
+    const freshness=dailyCountFreshness(sport);
     if(count.dataset.countState!==state)count.dataset.countState=state;
+    if(count.dataset.countFreshness!==freshness)count.dataset.countFreshness=freshness;
     const scope=sport==="whats-on"?"Daily total across enabled live sports":"Daily schedule total";
-    const title=scope+": "+(label==="–"?"not yet available":label.endsWith("+")?"at least "+label.slice(0,-1)+"; some feeds not confirmed":label);
+    const partial=label.endsWith("+");
+    const value=label==="–"?"not yet available":partial?(freshness==="live"?"at least ":"known total ")+label.slice(0,-1)+"; some feeds not confirmed":label;
+    const qualifier=freshness==="saved"?"; saved schedule, awaiting live refresh":freshness==="last-known"?"; includes last-known or saved counts":"";
+    const title=scope+": "+value+qualifier;
     if(button.title!==title)button.title=title;
   }
 }
-function recordDailySportCount(date,result){
-  if(date!==ensureDailyTotalsDate())return;
-  const {sportKey,games,error}=result;
-  if(error||!Array.isArray(games)){dailySportTotals.delete(sportKey);markDailySearchFeedUnavailable(date,sportKey);updateSportTabCounts();return}
-  rememberDailySearchFeed(date,sportKey,games);
+function countDailyEvents(date,games){
   const events=new Set();
   for(const game of games){
+    if(!game||typeof game!=="object")continue;
     const start=Date.parse(game.startTime||"");
     if(Number.isFinite(start)&&toApiDate(new Date(start))!==date)continue;
     if(/\b(cancel(?:l)?ed|postponed|abandoned)\b/i.test(statusText(game)))continue;
     events.add(game.id!=null?String(game.id):[game.name,game.away,game.home,game.startTime].join("|"));
   }
-  dailySportTotals.set(sportKey,events.size);
-  observeSmartSeasonCount(date,sportKey,events.size);
+  return events.size;
+}
+function saveDailyCount(date,sport,count,metadata){
+  const entry=dailyCountDay(date);
+  entry.counts.set(sport,count);
+  entry.meta.set(sport,metadata);
+  if(date===dailyTotalsDate)dailySportTotals.set(sport,count);
+}
+function seedDailySnapshotCounts(snapshot){
+  const updatedAt=Date.parse(snapshot?.updatedAt||"");
+  if(!Number.isFinite(updatedAt))return;
+  ensureDailyTotalsDate();
+  const liveSports=new Set(SPORT_CATALOG.filter(item=>item.live).map(item=>item.id));
+  for(const [date,feeds] of Object.entries(snapshot?.days||{})){
+    if(!/^\d{8}$/.test(date)||!feeds||typeof feeds!=="object")continue;
+    for(const [sport,games] of Object.entries(feeds)){
+      if(!liveSports.has(sport)||!Array.isArray(games))continue;
+      const previous=dailyCountDates.get(date)?.meta.get(sport);
+      // A saved schedule must never overwrite an equally recent or newer live result.
+      if(previous&&previous.updatedAt>=updatedAt)continue;
+      saveDailyCount(date,sport,countDailyEvents(date,games),{source:"saved",updatedAt,failed:false});
+    }
+  }
+  updateSportTabCounts();
+}
+function recordDailySportCount(date,result){
+  if(date!==ensureDailyTotalsDate())return;
+  const {sportKey,games,error}=result;
+  if(error||!Array.isArray(games)){
+    const previous=dailyCountDates.get(date)?.meta.get(sportKey);
+    if(previous)dailyCountDates.get(date).meta.set(sportKey,{...previous,failed:true});
+    markDailySearchFeedUnavailable(date,sportKey);
+    updateSportTabCounts();
+    return;
+  }
+  rememberDailySearchFeed(date,sportKey,games);
+  const count=countDailyEvents(date,games);
+  saveDailyCount(date,sportKey,count,{source:"live",updatedAt:Date.now(),failed:false});
+  observeSmartSeasonCount(date,sportKey,count);
   updateSportTabCounts();
 }
 function sportTabCountMarkup(){
@@ -4203,7 +4276,7 @@ function loadScheduleSnapshot(){
     }catch{return null}
   })().then(snapshot=>{
     if(!snapshot)scheduleSnapshotExpires=Date.now()+10_000;
-    else observeSmartSeasonSnapshot(snapshot);
+    else {seedDailySnapshotCounts(snapshot);observeSmartSeasonSnapshot(snapshot)}
     return snapshot;
   });
   return scheduleSnapshotRequest;
@@ -4247,6 +4320,7 @@ async function updateWhatsOn(thisLoad,background){
     const snapshot=await fetchScheduleSnapshot(date);
     if(thisLoad!==whatsOnLoadGeneration)return;
     if(snapshot){
+      seedDailySnapshotCounts({updatedAt:snapshot.updatedAt,days:{[date]:snapshot.feeds}});
       for(const sport of liveSports){
         const games=snapshot.feeds[sport.id];
         if(!Array.isArray(games))continue;
@@ -4910,7 +4984,8 @@ async function loadDailySearchFeeds(date,sports,generation){
       let result;
       try{result=await fetchSportGamesForWhatsOn(sport,date)}catch{result=null}
       if(generation!==globalSearchGeneration)return;
-      if(result&&!result.error&&Array.isArray(result.games))rememberDailySearchFeed(date,sport,result.games);
+      if(date===toApiDate(selectedDate))recordDailySportCount(date,result?{...result,sportKey:sport}:{sportKey:sport,error:"request failed"});
+      else if(result&&!result.error&&Array.isArray(result.games))rememberDailySearchFeed(date,sport,result.games);
       else markDailySearchFeedUnavailable(date,sport);
     }
   }

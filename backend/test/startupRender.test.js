@@ -9,7 +9,7 @@ const game=(id,sport)=>({id,name:id,_sportKey:sport,startTime:"2026-12-18T00:00:
 
 async function runStartup({snapshot=true,failedSport=null,background=false,waitForFeed=null,backgroundGames=null,feedGames=null,onRender=null}={}){
   const sports=["nfl","nba","nhl","soccer","golf","tennis","volleyball","rugby"];
-  const rendered=[],progress=[],attempts={},requests=[];
+  const rendered=[],renderedCounts=[],progress=[],attempts={},requests=[];
   let visible=false;
   const gamesList={
     set innerHTML(value){visible=false},
@@ -30,19 +30,20 @@ async function runStartup({snapshot=true,failedSport=null,background=false,waitF
       if(sportKey===failedSport&&attempts[sportKey]===1)return {sportKey,error:"timeout",games:[]};
       return {sportKey,games:feedGames?feedGames(sportKey):sportKey==="nba"?[game("live","nba")]:sportKey==="soccer"?[game("late","soccer")]:[]};
     },
-    renderWhatsOn:games=>{visible=games.length>0;rendered.push(games.map(g=>g.id).sort().join(","));onRender?.(games)},
+    renderWhatsOn:games=>{visible=games.length>0;rendered.push(games.map(g=>g.id).sort().join(","));renderedCounts.push(context.dailySportCountLabel("nba"));onRender?.(games)},
     document:{hidden:false,createElement:()=>({setAttribute(){}})},navigator:{onLine:true},console,
     setTimeout:fn=>{fn();return 0},
   });
   vm.runInContext(html.slice(html.indexOf("const dailySportTotals=new Map()"),html.indexOf("function renderSportTabs")),context);
   vm.runInContext(source,context);
   await context.updateWhatsOn(1,background);
-  return {rendered,progress,attempts,requests,nbaTotal:context.dailySportCountLabel("nba"),soccerTotal:context.dailySportCountLabel("soccer"),allTotal:context.dailySportCountLabel("whats-on"),currentGames:context.currentGames.map(g=>g.id).sort()};
+  return {rendered,renderedCounts,progress,attempts,requests,nbaTotal:context.dailySportCountLabel("nba"),soccerTotal:context.dailySportCountLabel("soccer"),allTotal:context.dailySportCountLabel("whats-on"),currentGames:context.currentGames.map(g=>g.id).sort()};
 }
 
 test("saved schedule stays visible until the combined live schedule is ready",async()=>{
   const result=await runStartup();
   assert.deepEqual(result.rendered,["saved","late,live"]);
+  assert.equal(result.renderedCounts[0],"1","Saved cards and counts must become available together");
   assert.equal(result.requests.length,8);
   assert.equal(result.progress.at(-1),100);
   assert.equal(result.allTotal,"2");
