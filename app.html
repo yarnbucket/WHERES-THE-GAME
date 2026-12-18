@@ -1126,8 +1126,13 @@ body:has(#gamesList .whats-section .games) #status.schedule-loading{display:none
 .compact-game.compact-love{border-color:var(--compact-love-secondary);background:color-mix(in srgb,var(--compact-love-primary) 30%,#071624);box-shadow:inset 3px 0 var(--compact-love-secondary)}
 .card-love-teams{display:flex;flex-wrap:wrap;gap:6px;padding:6px 8px}
 .love-team-button{min-height:36px;padding:4px 9px;border:1px solid #496b87;border-radius:999px;background:#0b2133;color:#fff;font:inherit;font-size:12px;font-weight:750;cursor:pointer}
-.matchup-history{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:36px;box-sizing:border-box;margin-inline-start:auto;padding:4px 9px;border:1px solid #e2b64b;border-radius:999px;background:#cba13c;color:#071927;font:inherit;font-size:12px;font-weight:850;text-decoration:none;white-space:nowrap}
-.matchup-history:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.card-research-actions{display:inline-flex;align-items:center;flex-wrap:wrap;justify-content:flex-end;gap:6px;margin-inline-start:auto;max-width:100%}
+.trivia-links{display:inline-flex;align-items:stretch;white-space:nowrap}
+.matchup-history,.matchup-trivia,.trivia-fallback{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:36px;box-sizing:border-box;padding:4px 9px;border:1px solid #e2b64b;border-radius:999px;background:#cba13c;color:#071927;font:inherit;font-size:12px;font-weight:850;text-decoration:none;white-space:nowrap}
+.matchup-trivia,.trivia-fallback{border-color:#4299d6;background:#126db0;color:#fff}
+.matchup-trivia{border-start-end-radius:0;border-end-end-radius:0;padding-inline:8px}
+.trivia-fallback{border-start-start-radius:0;border-end-start-radius:0;min-width:30px;padding:4px 6px;font-size:18px;border-inline-start:1px solid #ffffff66}
+.matchup-history:focus-visible,.matchup-trivia:focus-visible,.trivia-fallback:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .love-team-button[aria-pressed="true"]{border-color:#ff92a9;color:#ffb7c7}
 .app .date-row{grid-template-columns:46px minmax(0,1fr) 46px}
 .date-row .date-label{min-height:44px;background:transparent;border:0;color:inherit;cursor:pointer}
@@ -4319,7 +4324,7 @@ function renderLoveTeamButtons(game){
   }).join("");
 }
 // Use existing event metadata; the external search runs only on a user click.
-function matchupHistoryUrl(game){
+function matchupSearchContext(game){
   const key=game._sportKey;
   const label=key==="ncaab"?"NCAA Men's Basketball":sportLabels[key]||cleanTeamName(game.sport)||"Sports";
   const context=[label];
@@ -4337,11 +4342,26 @@ function matchupHistoryUrl(game){
   const pair=valid(away)&&valid(home)&&away.toLowerCase()!==home.toLowerCase()&&
     !context.some(part=>part.toLowerCase()===away.toLowerCase()||part.toLowerCase()===home.toLowerCase());
   const subject=pair?`${away} vs ${home}`:event||[away,home].filter(valid).join(" ");
-  const query=[subject,...context,pair?"head-to-head win loss history":"past results history"].filter(Boolean).join(" ");
+  return {subject,context:context.join(" "),pair};
+}
+function matchupHistoryUrl(game){
+  const {subject,context,pair}=matchupSearchContext(game);
+  const query=[subject,context,pair?"head-to-head win loss history":"past results history"].filter(Boolean).join(" ");
   return `https://www.google.com/search?q=${encodeURIComponent(query)}`;
 }
 function renderHistoryLink(game){
   return `<a class="matchup-history" href="${escapeHtml(matchupHistoryUrl(game))}" target="_blank" rel="noopener noreferrer" aria-label="History (opens Google in a new tab)"><span aria-hidden="true">↶</span> HISTORY <span aria-hidden="true">↗</span></a>`;
+}
+function matchupTriviaUrl(game,ai=true){
+  const {subject,context,pair}=matchupSearchContext(game);
+  const topic=subject?`${subject} (${context})`:context;
+  const history=pair?"head-to-head history, notable players, memorable games and championships":"event history, notable competitors, memorable results and champions";
+  const query=ai?`Create five multiple-choice sports trivia questions about ${topic}. Mix easy, medium and challenging questions covering ${history}. Give four answer choices, ask one question at a time and wait for my answer before revealing the correct answer with a brief explanation. Award 100 points per correct answer and show the final score out of 500; offer another round. Verify facts using reliable sources, preferably official sports records, and provide source links. Avoid unverifiable or ambiguous questions.`:
+    [subject,context,"multiple choice trivia questions and answers"].filter(Boolean).join(" ");
+  return `https://www.google.com/search?${ai?"udm=50&":""}q=${encodeURIComponent(query)}`;
+}
+function renderTriviaLinks(game){
+  return `<span class="trivia-links"><a class="matchup-trivia" href="${escapeHtml(matchupTriviaUrl(game))}" target="_blank" rel="noopener noreferrer" aria-label="Trivia (opens Google AI Mode in a new tab)"><span aria-hidden="true">💡</span> TRIVIA</a><a class="trivia-fallback" href="${escapeHtml(matchupTriviaUrl(game,false))}" target="_blank" rel="noopener noreferrer" title="Standard Google trivia search" aria-label="Standard Google trivia search (opens in a new tab)"><span aria-hidden="true">⌕</span></a></span>`;
 }
 function renderGame(game,conflictKeys,hideEspnPlus=false){
   const d=getViewingSourceDisplay(game,conflictKeys,hideEspnPlus),favorite=isFavorite(game),gameKey=encodeURIComponent(gameIdentityKey(game));
@@ -4393,7 +4413,7 @@ function renderGame(game,conflictKeys,hideEspnPlus=false){
       <div class="directv-channel" data-long-source="${String(d.channel||'').length>12 || /[A-Za-z].*[A-Za-z].*[A-Za-z]/.test(String(d.channel||'')) ? 'true' : 'false'}">${d.channel}</div>
       <div class="directv-note">${d.note}</div>
     </div>
-    <div class="card-love-teams">${hasTeams?renderLoveTeamButtons(game):""}${renderHistoryLink(game)}</div>
+    <div class="card-love-teams">${hasTeams?renderLoveTeamButtons(game):""}<span class="card-research-actions">${renderHistoryLink(game)}${renderTriviaLinks(game)}</span></div>
     <div class="game-card-footer">
       <span class="game-sport">${sportLine}</span>
       ${venue?`<div class="game-venue"><span class="venue-glyph">◉</span>${escapeHtml(venue)}</div>`:""}
