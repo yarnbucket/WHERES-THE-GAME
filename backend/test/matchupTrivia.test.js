@@ -39,7 +39,7 @@ test("Single events use event history rather than inventing opponents",()=>{
   assert.doesNotMatch(url(game),/PGA TOUR vs|head-to-head/);
   assert.match(url({_sportKey:"racing",series:"Formula 1",name:"British Grand Prix"}),/British Grand Prix \(Racing Formula 1\)/);
 });
-test("Regular search fallback retains the matchup and does not require AI Mode",()=>{
+test("Regular search retains the matchup and does not require AI Mode",()=>{
   const game={_sportKey:"nhl",away:"Los Angeles Kings",home:"Pittsburgh Penguins"};
   assert.equal(url(game,false),"Los Angeles Kings vs Pittsburgh Penguins NHL multiple choice trivia questions and answers");
 });
@@ -63,4 +63,31 @@ test("The single Trivia button supports both search destinations without a visib
     assert.ok(href.includes("Los%20Angeles%20Kings"));
     assert.ok(alt.includes("Pittsburgh%20Penguins"));
   }
+});
+
+
+test("Fresh installs and unset or invalid saved preferences default to Standard Google search; explicit AI choices are retained",()=>{
+  const start=html.indexOf('const triviaSearchSetting=document.getElementById("triviaSearchSetting");');
+  const end=html.indexOf('const whatsOnViewSetting',start);
+  assert.ok(start>=0&&end>start);
+  for(const [saved,expected] of [[null,"web"],["","web"],["unknown","web"],["web","web"],["ai","ai"]]){
+    const setting={value:null,addEventListener(type,listener){assert.equal(type,"change");this.change=listener}};
+    let persisted=saved,writes=0;
+    const ctx=vm.createContext({document:{getElementById:()=>setting,querySelectorAll:()=>[]},localStorage:{getItem:()=>persisted,setItem:(key,value)=>{assert.equal(key,"wtg-trivia-search");persisted=value;writes++}}});
+    vm.runInContext(html.slice(start,end),ctx);
+    assert.equal(setting.value,expected);
+    assert.equal(writes,0);
+    const alternate=expected==="ai"?"web":"ai";
+    setting.value=alternate;setting.change();
+    assert.equal(persisted,alternate);
+    setting.value="web";setting.change();
+    assert.equal(persisted,"web");
+  }
+});
+
+test("Trivia URL helper defaults to the ordinary web search",()=>{
+  const game={_sportKey:"nhl",away:"Seattle Kraken",home:"Pittsburgh Penguins"};
+  const u=new URL(h.matchupTriviaUrl(game));
+  assert.equal(u.searchParams.get("udm"),null);
+  assert.equal(u.searchParams.get("q"),"Seattle Kraken vs Pittsburgh Penguins NHL multiple choice trivia questions and answers");
 });
