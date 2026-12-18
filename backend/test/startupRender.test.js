@@ -5,12 +5,13 @@ import vm from "node:vm";
 
 const html=fs.readFileSync(new URL("../../app.html",import.meta.url),"utf8");
 const source=html.slice(html.indexOf("async function updateWhatsOn("),html.indexOf("function teamMark("));
+const sharedSource=html.slice(html.indexOf("const SHARED_SCHEDULE_FRESH_MS"),html.indexOf("function fetchSportGamesForWhatsOn("));
 const game=(id,sport)=>({id,name:id,_sportKey:sport,startTime:"2026-12-18T00:00:00Z"});
 
-async function runStartup({snapshot=true,failedSport=null,background=false,waitForFeed=null,backgroundGames=null,feedGames=null,onRender=null}={}){
+async function runStartup({snapshot=true,failedSport=null,background=false,waitForFeed=null,backgroundGames=null,feedGames=null,onRender=null,cachedFeeds=null}={}){
   const sports=["nfl","nba","nhl","soccer","golf","tennis","volleyball","rugby"];
   const rendered=[],renderedCounts=[],progress=[],attempts={},requests=[];
-  let visible=false;
+  let visible=false,wakeCalls=0;
   const gamesList={
     set innerHTML(value){visible=false},
     querySelector(selector){return selector===".games"&&visible?{}:null},
@@ -22,9 +23,11 @@ async function runStartup({snapshot=true,failedSport=null,background=false,waitF
     selectedDate:new Date("2026-12-17"),whatsOnLoadGeneration:1,SPORT_CATALOG:sports.map(id=>({id,live:true})),
     isLiveGame:g=>["In Progress","First Half","Second Half"].includes(g.status),sportTabs:{querySelectorAll:()=>[]},statusText:game=>String(game.status||""),getVisibleSportIds:()=>sports,dateLabel:{},scheduleTitle:{},gamesList,formatDate:()=>"",toApiDate:()=>"20261217",
     showScheduleProgress:(label,percent)=>progress.push(percent),hideStatus(){},updateDateMeta(){},syncServerTime(){},
-    wakeBackend:async()=>({}),fetchScheduleSnapshot:async()=>snapshot?{updatedAt:"2026-12-17T12:00:00Z",feeds:{nba:[game("saved","nba")]}}:null,
+    wakeBackend:async()=>{wakeCalls++;return {}},fetchScheduleSnapshot:async()=>snapshot?{updatedAt:"2026-12-17T12:00:00Z",feeds:{nba:[game("saved","nba")]}}:null,
     filterGamesForViewingMode:games=>games,
-    fetchSportGamesForWhatsOn:async sportKey=>{
+    fetchSportGamesForWhatsOn:async (sportKey,date,reuseFresh=false)=>{
+      const cached=context.getSharedScheduleFeed(date,sportKey);
+      if(reuseFresh&&cached?.fresh)return {sportKey,games:cached.games,fetchedAt:cached.fetchedAt};
       requests.push(sportKey);attempts[sportKey]=(attempts[sportKey]||0)+1;
       if(waitForFeed)await waitForFeed(sportKey);
       if(sportKey===failedSport&&attempts[sportKey]===1)return {sportKey,error:"timeout",games:[]};
@@ -35,9 +38,11 @@ async function runStartup({snapshot=true,failedSport=null,background=false,waitF
     setTimeout:fn=>{fn();return 0},
   });
   vm.runInContext(html.slice(html.indexOf("const dailySportTotals=new Map()"),html.indexOf("function renderSportTabs")),context);
+  vm.runInContext(sharedSource,context);
+  if(cachedFeeds)for(const sport of sports)context.rememberDailySearchFeed("20261217",sport,cachedFeeds[sport]||[]);
   vm.runInContext(source,context);
   await context.updateWhatsOn(1,background);
-  return {rendered,renderedCounts,progress,attempts,requests,nbaTotal:context.dailySportCountLabel("nba"),soccerTotal:context.dailySportCountLabel("soccer"),allTotal:context.dailySportCountLabel("whats-on"),currentGames:context.currentGames.map(g=>g.id).sort()};
+  return {rendered,renderedCounts,progress,attempts,requests,wakeCalls,nbaTotal:context.dailySportCountLabel("nba"),soccerTotal:context.dailySportCountLabel("soccer"),allTotal:context.dailySportCountLabel("whats-on"),currentGames:context.currentGames.map(g=>g.id).sort()};
 }
 
 test("saved schedule stays visible until the combined live schedule is ready",async()=>{
@@ -47,6 +52,14 @@ test("saved schedule stays visible until the combined live schedule is ready",as
   assert.equal(result.requests.length,8);
   assert.equal(result.progress.at(-1),100);
   assert.equal(result.allTotal,"2");
+  assert.equal(result.nbaTotal,"1");
+});
+
+test("fresh shared schedules replace the older snapshot without new feed requests or a backend wake",async()=>{
+  const result=await runStartup({cachedFeeds:{nba:[game("cached","nba")]}});
+  assert.deepEqual(result.rendered,["cached","cached"]);
+  assert.equal(result.wakeCalls,0);
+  assert.equal(result.requests.length,0);
   assert.equal(result.nbaTotal,"1");
 });
 
