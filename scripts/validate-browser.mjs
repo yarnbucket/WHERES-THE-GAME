@@ -297,6 +297,23 @@ async function checkScheduleReconciliation() {
       assert.equal(await page.locator(".compact-game[open]").count(),1);
       const sheetBounds=await dialog.boundingBox();
       assert.ok(sheetBounds.width<=viewport.width&&sheetBounds.y>=0&&sheetBounds.y+sheetBounds.height<=viewport.height+1);
+      // Both teams expose a nested category sheet without triggering a search on hold.
+      for(const [index,team,opponent] of [[0,"New York Knicks","Boston Celtics"],[1,"Boston Celtics","New York Knicks"]]){
+        await dialog.locator(".trivia-team").nth(index).click({delay:650});
+        assert.equal(unexpectedPopup,0,"Team long press must not launch Google");
+        assert.match(await dialog.locator("#triviaSubject").innerText(),new RegExp(team));
+        assert.match(await dialog.innerText(),/Franchise \/ team history/);
+        assert.match(await dialog.innerText(),/Scoring and assists records/);
+        assert.doesNotMatch(await dialog.innerText(),/Players on both teams/);
+        assert.equal(await dialog.locator(".trivia-team").count(),0);
+        for(const topic of await dialog.locator(".trivia-topic").all()){
+          const q=new URL(await topic.getAttribute("href")).searchParams.get("q");
+          assert.ok(q.includes(team));assert.ok(!q.includes(opponent));
+        }
+        await dialog.locator(".trivia-back").click();
+        assert.equal(await dialog.locator(".trivia-team").count(),2);
+        assert.equal(await dialog.locator(".trivia-team").nth(index).evaluate(el=>el===document.activeElement),true);
+      }
       page.off("popup",countPopup);
       const [teamPopup]=await Promise.all([page.waitForEvent("popup"),dialog.locator(".trivia-team").first().click()]);
       await teamPopup.waitForLoadState("domcontentloaded");
@@ -326,7 +343,19 @@ async function checkScheduleReconciliation() {
       assert.equal(aiTeam.searchParams.get("udm"),"50");
       assert.match(aiTeam.searchParams.get("q"),/Boston Celtics/);
       assert.doesNotMatch(aiTeam.searchParams.get("q"),/New York Knicks/);
-      await page.keyboard.press("Escape");
+      await dialog.locator(".trivia-team").last().focus();
+      await page.keyboard.press("ArrowDown");
+      const randomTeam=dialog.locator("[data-trivia-team-random]");
+      assert.equal(await randomTeam.count(),1);
+      const [randomPopup]=await Promise.all([page.waitForEvent("popup"),randomTeam.click()]);
+      await randomPopup.waitForLoadState("domcontentloaded");
+      const randomUrl=new URL(randomPopup.url());
+      assert.equal(randomUrl.searchParams.get("udm"),"50");
+      assert.match(randomUrl.searchParams.get("q"),/Boston Celtics.*NBA/);
+      assert.doesNotMatch(randomUrl.searchParams.get("q"),/New York Knicks/);
+      assert.ok(randomUrl.searchParams.get("q")!==aiTeam.searchParams.get("q"));
+      await randomPopup.close();
+      await dialog.waitFor({state:"hidden"});
       await page.evaluate(()=>{
         triviaSearchSetting.value="web";
         triviaSearchSetting.dispatchEvent(new Event("change"));
