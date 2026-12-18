@@ -183,24 +183,33 @@ async function checkScheduleReconciliation() {
         const row=gamesList.querySelector(".compact-game[open]");
         const history=row?.querySelector(".matchup-history");
         if(!history)return {present:false};
-        const actions=history.parentElement;
+        const group=history.parentElement;
+        const actions=group.parentElement;
+        const trivia=group.querySelector(".matchup-trivia"),fallback=group.querySelector(".trivia-fallback");
+        if(!trivia||!fallback)return {present:false};
         const card=row.querySelector(".game-card");
         const rect=history.getBoundingClientRect(), parent=actions.getBoundingClientRect();
         const favorites=[...actions.querySelectorAll(".love-team-button")];
-        const contains=rect.right<=parent.right+1&&rect.left>=parent.left-1;
-        const sameLine=favorites.every(el=>Math.abs(el.getBoundingClientRect().top-rect.top)<1);
-        const rightAligned=parent.right-rect.right<=10;
+        const controls=[...favorites,history,trivia,fallback];
+        const contains=controls.every(el=>{const r=el.getBoundingClientRect();return r.right<=parent.right+1&&r.left>=parent.left-1&&r.height>=36;});
+        const sameLine= Math.abs(trivia.getBoundingClientRect().top-rect.top)<1 && Math.abs(fallback.getBoundingClientRect().top-rect.top)<1;
+        const rightAligned=parent.right-group.getBoundingClientRect().right<=10;
+        const separated=controls.every((el,i)=>controls.slice(i+1).every(other=>{
+          const a=el.getBoundingClientRect(),b=other.getBoundingClientRect();
+          return a.right<=b.left+1||b.right<=a.left+1||a.bottom<=b.top+1||b.bottom<=a.top+1;
+        }));
         developerModeSetting.checked=false;
         developerModeSetting.dispatchEvent(new Event("change"));
-        const visibleWithDeveloperOff=history.getBoundingClientRect().height>=36;
+        const visibleWithDeveloperOff=controls.every(el=>el.getBoundingClientRect().height>=36);
         row.open=false;
         const hiddenWhenCollapsed=row.getBoundingClientRect().height<row.querySelector("summary").getBoundingClientRect().height+3;
         row.open=true;
-        return {present:true,contains,sameLine,rightAligned,visibleWithDeveloperOff,hiddenWhenCollapsed,
+        return {present:true,contains,sameLine,rightAligned,separated,visibleWithDeveloperOff,hiddenWhenCollapsed,
+          triviaUrl:trivia.href,fallbackUrl:fallback.href,triviaTarget:trivia.target,triviaRel:trivia.rel,fallbackTarget:fallback.target,fallbackRel:fallback.rel,
           target:history.target,rel:history.rel,query:new URL(history.href).searchParams.get("q"),
           inCard:card.contains(history),favorites:favorites.length};
       });
-      assert.ok(historyLayout.present&&historyLayout.contains&&historyLayout.sameLine&&historyLayout.rightAligned&&historyLayout.inCard&&historyLayout.visibleWithDeveloperOff&&historyLayout.hiddenWhenCollapsed,JSON.stringify(historyLayout));
+      assert.ok(historyLayout.present&&historyLayout.contains&&historyLayout.sameLine&&historyLayout.rightAligned&&historyLayout.separated&&historyLayout.inCard&&historyLayout.visibleWithDeveloperOff&&historyLayout.hiddenWhenCollapsed,JSON.stringify(historyLayout));
       assert.equal(historyLayout.favorites,2);
       assert.equal(historyLayout.query,"New York Knicks vs Boston Celtics NBA head-to-head win loss history");
       assert.equal(historyLayout.target,"_blank");
@@ -216,6 +225,30 @@ async function checkScheduleReconciliation() {
       assert.equal(await page.locator(".compact-game[open]").count(),1);
       await popup.close();
       console.log(`WTG MATCHUP HISTORY PASS: ${viewport.width}px, right-aligned action, preserved card and separate search.`);
+
+      // Both trivia destinations are ordinary links. The test intercepts Google,
+      // not the app, and confirms the separate tab preserves the expanded game.
+      const aiUrl=new URL(historyLayout.triviaUrl),fallbackUrl=new URL(historyLayout.fallbackUrl);
+      assert.equal(aiUrl.searchParams.get("udm"),"50");
+      assert.match(aiUrl.searchParams.get("q"),/New York Knicks vs Boston Celtics \(NBA\)/);
+      assert.match(aiUrl.searchParams.get("q"),/five multiple-choice/);
+      assert.match(aiUrl.searchParams.get("q"),/one question at a time/);
+      assert.equal(fallbackUrl.searchParams.get("udm"),null);
+      assert.equal(fallbackUrl.searchParams.get("q"),"New York Knicks vs Boston Celtics NBA multiple choice trivia questions and answers");
+      for(const [selector,expected,target,rel] of [
+        [".matchup-trivia",aiUrl,historyLayout.triviaTarget,historyLayout.triviaRel],
+        [".trivia-fallback",fallbackUrl,historyLayout.fallbackTarget,historyLayout.fallbackRel]
+      ]){
+        assert.equal(target,"_blank");
+        assert.match(rel,/noopener/);assert.match(rel,/noreferrer/);
+        const [triviaPopup]=await Promise.all([page.waitForEvent("popup"),page.locator(".compact-game[open] "+selector).click()]);
+        await triviaPopup.waitForLoadState("domcontentloaded");
+        assert.equal(triviaPopup.url(),expected.href);
+        assert.equal(page.url(),originalUrl);
+        assert.equal(await page.locator(".compact-game[open]").count(),1);
+        await triviaPopup.close();
+      }
+      console.log(`WTG SMART TRIVIA PASS: ${viewport.width}px, AI Mode and standard Google links, stable expanded card.`);
 
       // A saved snapshot is diagnostic information, not a permanent spacer.
       const compactLayout = await page.evaluate(() => {
