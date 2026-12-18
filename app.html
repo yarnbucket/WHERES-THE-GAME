@@ -5240,6 +5240,8 @@ triviaDialog.addEventListener("click",event=>{
   triviaDialog.close();
 });
 triviaDialog.addEventListener("close",()=>{
+  // A queued close event must not erase a newly reopened sheet.
+  if(triviaDialog.open)return;
   document.getElementById("triviaChoices").replaceChildren();
   if(triviaOrigin?.isConnected)triviaOrigin.focus({preventScroll:true});
   triviaOrigin=null;
