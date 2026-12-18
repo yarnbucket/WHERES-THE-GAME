@@ -236,15 +236,26 @@ async function checkScheduleReconciliation() {
       assert.equal(webUrl.searchParams.get("q"),"New York Knicks vs Boston Celtics NBA multiple choice trivia questions and answers");
       assert.equal(historyLayout.triviaTarget,"_blank");
       assert.match(historyLayout.triviaRel,/noopener/);assert.match(historyLayout.triviaRel,/noreferrer/);
-      const openTrivia=async expected=>{
-        const [triviaPopup]=await Promise.all([page.waitForEvent("popup"),page.locator(".compact-game[open] .matchup-trivia").click()]);
+      const openTrivia=async ai=>{
+        const link=page.locator(".compact-game[open] .matchup-trivia");
+        const [triviaPopup]=await Promise.all([page.waitForEvent("popup"),link.click()]);
         await triviaPopup.waitForLoadState("domcontentloaded");
-        assert.equal(triviaPopup.url(),expected.href);
+        const result=await link.evaluate(a=>({href:a.href,alternate:a.dataset.alternateUrl,category:a.dataset.triviaCategory}));
+        const opened=new URL(triviaPopup.url()),alternate=new URL(result.alternate);
+        assert.equal(opened.href,result.href);
+        assert.equal(opened.searchParams.get("udm"),ai?"50":null);
+        assert.equal(alternate.searchParams.get("udm"),ai?null:"50");
+        assert.ok(result.category);
+        assert.ok(opened.searchParams.get("q").includes(result.category));
+        assert.ok(alternate.searchParams.get("q").includes(result.category));
+        assert.ok(opened.searchParams.get("q").includes("New York Knicks vs Boston Celtics"));
         assert.equal(page.url(),originalUrl);
         assert.equal(await page.locator(".compact-game[open]").count(),1);
         await triviaPopup.close();
+        return result;
       };
-      await openTrivia(webUrl);
+      const firstTrivia=await openTrivia(false),secondTrivia=await openTrivia(false);
+      assert.notEqual(firstTrivia.category,secondTrivia.category);
       const switchMode=await page.evaluate(()=>{
         const row=gamesList.querySelector(".compact-game[open]"),link=row.querySelector(".matchup-trivia");
         const history=row.querySelector(".matchup-history"),oldHistory=history.href;
@@ -259,17 +270,18 @@ async function checkScheduleReconciliation() {
       });
       assert.equal(switchMode.defaultMode,"web");
       assert.equal(switchMode.persisted,"ai");
-      assert.equal(switchMode.href,aiUrl.href);
+      assert.equal(switchMode.href,secondTrivia.alternate);
       assert.ok(switchMode.sameNode&&switchMode.open&&switchMode.historyUnchanged&&switchMode.newRenderUsesAI,JSON.stringify(switchMode));
-      await openTrivia(aiUrl);
+      const aiTrivia=await openTrivia(true);
+      assert.notEqual(aiTrivia.category,secondTrivia.category);
       const restored=await page.evaluate(()=>{
         triviaSearchSetting.value="web";
         triviaSearchSetting.dispatchEvent(new Event("change"));
         return {href:gamesList.querySelector(".compact-game[open] .matchup-trivia").href,mode:localStorage.getItem("wtg-trivia-search")};
       });
-      assert.equal(restored.href,webUrl.href);
+      assert.equal(restored.href,aiTrivia.alternate);
       assert.equal(restored.mode,"web");
-      console.log(`WTG SMART TRIVIA PASS: ${viewport.width}px, LOVE buttons then Trivia, far-right History, standard search default, optional AI Mode and stable card.`);
+      console.log(`WTG SMART TRIVIA PASS: ${viewport.width}px, random non-repeating categories, standard search default, optional AI Mode, far-right History and stable card.`);
 
       // A saved snapshot is diagnostic information, not a permanent spacer.
       const compactLayout = await page.evaluate(() => {
