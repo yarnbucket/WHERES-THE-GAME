@@ -7,6 +7,9 @@ on:
       - '.github/workflows/live-validation.yml'
       - 'scripts/validate-live.mjs'
       - 'scripts/validate-browser.mjs'
+      - 'scripts/browser-runtime.mjs'
+      - 'scripts/install-ci-browser.sh'
+      - 'tests/browser-runtime.test.mjs'
       - 'backend/test/rugby.test.js'
       - 'backend/.node-version'
       - '.node-version'
@@ -17,21 +20,24 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version-file: .node-version
       - run: node scripts/validate-live.mjs
   browser-contract:
-    runs-on: ubuntu-latest
+    # Use the supported runner that permits Chrome's namespace sandbox.
+    runs-on: ubuntu-22.04
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version-file: .node-version
-      - run: |
-          npm install --no-save playwright@1.65.1
-          npx --no-install playwright --version
-          npx --no-install playwright install --with-deps chromium
+      - run: node --test tests/browser-runtime.test.mjs
+      - run: bash scripts/install-ci-browser.sh
       - run: node scripts/validate-browser.mjs
