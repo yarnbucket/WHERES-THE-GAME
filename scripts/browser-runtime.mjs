@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 
-export const CHROME_VERSION = "159.0.8154.107";
+export const CHROME_VERSION = "159.0.8154.112";
 export const NODE_VERSION = "22.24.0";
-export const PLAYWRIGHT_VERSION = "1.66.0";
+export const PLAYWRIGHT_VERSION = "1.66.1";
 
 export function assertNodeVersion(actual) {
   assert.equal(actual, NODE_VERSION, "WTG CI requires the reviewed Node.js version");
