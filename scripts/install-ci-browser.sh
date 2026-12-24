@@ -15,7 +15,7 @@ npx --no-install playwright install-deps chromium
 
 # Vendor's fixed Linux build, pinned to the exact reviewed release.
 # https://googlechromelabs.github.io/chrome-for-testing/
-# https://chromereleases.googleblog.com/2026/12/stable-channel-update-for-desktop_0515809033.html
+# https://github.com/GoogleChromeLabs/chrome-for-testing/blob/main/data/last-known-good-versions-with-downloads.json
 chrome_dir=$(mktemp -d "${RUNNER_TEMP}/wtg-chrome.XXXXXX")
 curl --proto '=https' --tlsv1.2 --fail --silent --show-error --location --retry 3 \
   "https://storage.googleapis.com/chrome-for-testing-public/${chrome_version}/linux64/chrome-linux64.zip" \
