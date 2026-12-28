@@ -86,10 +86,48 @@ async function checkBrowser(fixture = null) {
   }
 }
 
-// Exercise the published reconciler with actual DOM nodes at phone and desktop widths.
+// Resize the same touch page so a stale landscape style cannot survive rotation.
+async function checkTabletRotation(page) {
+  async function measure(width, height, wide) {
+    await page.setViewportSize({width, height});
+    const sizes = await page.evaluate(() => {
+      const box = selector => document.querySelector(selector).getBoundingClientRect();
+      const team = document.querySelector(".compact-team");
+      return {
+        mode: document.documentElement.dataset.wtgLayout,
+        controls: box("#scheduleViewToggle").width,
+        header: box(".whats-compact-section .whats-schedule-sticky").width,
+        row: box(".compact-schedule .compact-game").width,
+        height: box(".compact-game > summary").height,
+        font: getComputedStyle(team).fontSize,
+        logo: box(".compact-team .team-mark").width,
+        overflow: document.documentElement.scrollWidth > innerWidth
+      };
+    });
+    const expected = wide ? sizes.controls : Math.min(760, sizes.controls);
+    assert.equal(sizes.mode, "auto");
+    assert.ok(!sizes.overflow && Math.abs(sizes.header-expected)<1 && Math.abs(sizes.row-expected)<1,
+      JSON.stringify({width, height, sizes}));
+    assert.equal(sizes.font, wide ? "14px" : "12px");
+    assert.equal(sizes.logo, wide ? 20 : 16);
+    return sizes;
+  }
+  const portrait = await measure(768, 1024, false);
+  const landscape = await measure(1024, 768, true);
+  assert.equal(landscape.height, portrait.height, "Keep compact row density");
+  assert.deepEqual(await measure(768, 1024, false), portrait);
+  await measure(1024, 1366, false);
+  await measure(1366, 1024, true);
+  await measure(932, 430, false);
+  await measure(390, 844, false);
+  console.log("WTG TOUCH LAYOUT PASS: tablet rotation, compact height, large portrait and phone widths.");
+}
+
+// Exercise the reconciler with actual DOM nodes at phone, tablet and desktop widths.
 async function checkScheduleReconciliation() {
-  for (const viewport of [{width:412,height:915},{width:360,height:800},{width:1440,height:900}]) {
-    const context = await browser.newContext({ viewport, serviceWorkers: "block" });
+  for (const {width,height,hasTouch=false} of [{width:412,height:915},{width:360,height:800},{width:1440,height:900},{width:1024,height:768,hasTouch:true}]) {
+    const viewport = {width,height};
+    const context = await browser.newContext({ viewport, hasTouch, serviceWorkers: "block" });
     const page = await context.newPage();
     try {
       // PR validation exercises the candidate HTML without requiring production
@@ -176,6 +214,11 @@ async function checkScheduleReconciliation() {
       assert.ok(result.normalHidden&&result.diagnostics,JSON.stringify(result));
       console.log(`WTG LIVE SCORE LAYOUT PASS: ${viewport.width}px, first/second half, three-digit score, fixed row and compact details geometry.`);
       console.log(`WTG STARTUP RECONCILIATION PASS: ${viewport.width}px, stable rows, logos, expanded cards, live score and developer toggle.`);
+
+      if (hasTouch) {
+        await checkTabletRotation(page);
+        continue;
+      }
 
       // History must stay in the expanded card, not change the compact schedule.
       const historyLayout=await page.evaluate(()=>{
