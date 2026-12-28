@@ -88,7 +88,7 @@ async function checkBrowser(fixture = null) {
 
 // Resize the same touch page so a stale landscape style cannot survive rotation.
 async function checkTabletRotation(page) {
-  async function measure(width, height, wide) {
+  async function measure(width, height, wide, expectedLogo = wide ? 20 : 16) {
     await page.setViewportSize({width, height});
     const sizes = await page.evaluate(() => {
       const box = selector => document.querySelector(selector).getBoundingClientRect();
@@ -109,7 +109,7 @@ async function checkTabletRotation(page) {
     assert.ok(!sizes.overflow && Math.abs(sizes.header-expected)<1 && Math.abs(sizes.row-expected)<1,
       JSON.stringify({width, height, sizes}));
     assert.equal(sizes.font, wide ? "14px" : "12px");
-    assert.equal(sizes.logo, wide ? 20 : 16);
+    assert.equal(sizes.logo, expectedLogo, `Team mark at ${width}x${height}`);
     return sizes;
   }
   const portrait = await measure(768, 1024, false);
@@ -119,7 +119,8 @@ async function checkTabletRotation(page) {
   await measure(1024, 1366, false);
   await measure(1366, 1024, true);
   await measure(932, 430, false);
-  await measure(390, 844, false);
+  // Existing phone rules use larger marks at 390px and below.
+  await measure(390, 844, false, 36);
   console.log("WTG TOUCH LAYOUT PASS: tablet rotation, compact height, large portrait and phone widths.");
 }
 
